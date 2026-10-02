@@ -116,7 +116,7 @@ export function Sidebar({ collapsed, setCollapsed, T, user, handleLogout, curren
                 { label: "Executive Command Center", path: `/w/${companySlug}/dashboard`, activePath: "/dashboard", Icon: LayoutDashboard },
                 { label: "Revenue Intelligence", path: `/w/${companySlug}/revenue-intelligence`, activePath: "/revenue-intelligence", Icon: DollarSign },
                 { label: "AI Insights", path: `/w/${companySlug}/insights`, activePath: "/insights", Icon: Brain },
-                { label: "Performance Center", path: `/w/${companySlug}/analytics`, activePath: "/analytics", Icon: Trophy },
+                { label: "Performance Center", path: `/w/${companySlug}/performance`, activePath: "/performance", Icon: Trophy },
             ]
         },
         {
@@ -144,7 +144,7 @@ export function Sidebar({ collapsed, setCollapsed, T, user, handleLogout, curren
     const REAL_ITEMS = [
         { label: "Dashboard", path: `/w/${companySlug}/dashboard`, activePath: "/dashboard", Icon: LayoutDashboard },
         { label: "Call History", path: `/w/${companySlug}/history`, activePath: "/history", Icon: History },
-        { label: "Analytics", path: `/w/${companySlug}/analytics`, activePath: "/analytics", Icon: LineChart },
+        { label: "Performance Center", path: `/w/${companySlug}/performance`, activePath: "/performance", Icon: Trophy },
         { label: "Library", path: `/w/${companySlug}/library`, activePath: "/library", Icon: BookOpen },
         { label: "AI Insights", path: `/w/${companySlug}/insights`, activePath: "/insights", Icon: Brain },
         { label: "Scorecards", path: `/w/${companySlug}/scorecards`, activePath: "/scorecards", Icon: ClipboardList },
@@ -169,7 +169,8 @@ export function Sidebar({ collapsed, setCollapsed, T, user, handleLogout, curren
         const match = normCurrent.match(/^\/w\/[^/]+(\/.*)?$/);
         const currentSubPath = match ? (match[1] || "/dashboard") : normCurrent;
 
-        const active = normCurrent === normPath || normCurrent === normActive || currentSubPath === normActive;
+        const active = normCurrent === normPath || normCurrent === normActive || currentSubPath === normActive
+            || (normActive === "/performance" && (normCurrent.endsWith("/analytics") || currentSubPath === "/analytics"));
         return (
             <Link key={label} to={path} title={collapsed ? label : undefined}
                 className={`relative flex items-center gap-3 rounded-xl text-sm font-semibold transition-all duration-200 group ${collapsed ? "justify-center px-0 py-3" : "px-3.5 py-2.5"}`}

@@ -110,6 +110,7 @@ export function WorkspaceProvider({ children }) {
       isFetchingRef.current = true;
       setLoading(true);
 
+      setError(null);
       try {
         let list = workspaces;
         if (list.length === 0) {
@@ -157,6 +158,7 @@ export function WorkspaceProvider({ children }) {
         }
       } catch (err) {
         console.error("Error during workspace synchronization:", err);
+        setError(err);
         setInitialized(true);
       } finally {
         setLoading(false);

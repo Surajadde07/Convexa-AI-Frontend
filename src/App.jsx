@@ -16,6 +16,7 @@ import HistoryPage from "./pages/HistoryPage";
 import CallDetailsPage from "./pages/CallDetailsPage";
 import DashboardPage from "./pages/DashboardPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
+import PerformanceCenterPage from "./pages/PerformanceCenterPage.jsx";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
@@ -54,12 +55,14 @@ function App() {
                         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
                         <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
                         <Route path="/calls/:id" element={<ProtectedRoute><CallDetailsPage /></ProtectedRoute>} />
-                        <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
+                        <Route path="/performance" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
+                        <Route path="/analytics" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
                         <Route path="/upload" element={<ProtectedRoute><UploadForm /></ProtectedRoute>} />
                         <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
                         <Route path="/reports" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
                         <Route path="/revenue-intelligence" element={<ProtectedRoute roles={["OWNER"]}><RevenueIntelligencePage /></ProtectedRoute>} />
                         <Route path="/insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
+                        <Route path="/ai-insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
                         <Route path="/scorecards" element={<ProtectedRoute><ScorecardsPage /></ProtectedRoute>} />
                         <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
                         <Route path="/company" element={<ProtectedRoute roles={["OWNER", "MANAGER", "ADMIN"]}><CompanyDashboard /></ProtectedRoute>} />
@@ -74,12 +77,14 @@ function App() {
                         <Route path="/w/:companySlug/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/calls/:id" element={<ProtectedRoute><CallDetailsPage /></ProtectedRoute>} />
-                        <Route path="/w/:companySlug/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
+                        <Route path="/w/:companySlug/performance" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
+                        <Route path="/w/:companySlug/analytics" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/upload" element={<ProtectedRoute><UploadForm /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/reports" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/revenue-intelligence" element={<ProtectedRoute roles={["OWNER"]}><RevenueIntelligencePage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
+                        <Route path="/w/:companySlug/ai-insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/scorecards" element={<ProtectedRoute><ScorecardsPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/company" element={<ProtectedRoute roles={["OWNER", "MANAGER", "ADMIN"]}><CompanyDashboard /></ProtectedRoute>} />

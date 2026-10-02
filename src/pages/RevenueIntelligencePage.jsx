@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Sidebar } from "../components/Sidebar.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
@@ -364,6 +364,10 @@ export default function RevenueIntelligencePage() {
     const [selectedRange, setSelectedRange] = useState("this_quarter");
     const [targetModalOpen, setTargetModalOpen] = useState(false);
 
+    const location = useLocation();
+    const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+    const highlightDealId = searchParams.get("highlightDeal");
+
     const companySlug = user?.companySlug || currentWorkspace?.company?.slug || "default";
 
     const fetchPipelineData = async (range = selectedRange) => {
@@ -381,6 +385,19 @@ export default function RevenueIntelligencePage() {
     useEffect(() => {
         fetchPipelineData(selectedRange);
     }, [selectedRange]);
+
+    // Auto-scroll to highlighted deal if specified in URL query
+    useEffect(() => {
+        if (highlightDealId && !loading && data?.atRiskDeals?.length) {
+            const timer = setTimeout(() => {
+                const el = document.getElementById(`deal-${highlightDealId}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+            }, 150);
+            return () => clearTimeout(timer);
+        }
+    }, [highlightDealId, loading, data]);
 
     const handleSaveTarget = async (target, period) => {
         await api.patch("/api/company/revenue-target", { target, period });
@@ -905,6 +922,23 @@ export default function RevenueIntelligencePage() {
                             </span>
                         </div>
 
+                        {highlightDealId && (
+                            <div className="flex items-center justify-between p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs">
+                                <span className="font-semibold text-purple-300 flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+                                    Inspecting linked Deal #{highlightDealId} from AI Insights
+                                </span>
+                                {location.state?.from && (
+                                    <Link
+                                        to={location.state.from}
+                                        className="text-xs font-bold text-purple-400 hover:underline flex items-center gap-1"
+                                    >
+                                        ← Return to AI Insights
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+
                         {loading ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {[1, 2, 3].map(i => <Skeleton key={i} T={T} className="h-36 rounded-xl w-full" />)}
@@ -914,12 +948,16 @@ export default function RevenueIntelligencePage() {
                                 {data.atRiskDeals.map((deal) => {
                                     const isCritical = deal.riskLevel === "CRITICAL";
                                     const isHigh = deal.riskLevel === "HIGH";
+                                    const isHighlighted = highlightDealId && String(deal.dealId) === String(highlightDealId);
                                     const badgeColor = isCritical ? "#ef4444" : isHigh ? "#f59e0b" : "#94a3b8";
 
                                     return (
                                         <div
                                             key={deal.dealId}
-                                            className="p-4 rounded-xl border flex flex-col justify-between gap-3 transition-all"
+                                            id={`deal-${deal.dealId}`}
+                                            className={`p-4 rounded-xl border flex flex-col justify-between gap-3 transition-all ${
+                                                isHighlighted ? "ring-2 ring-purple-500 shadow-lg shadow-purple-500/20" : ""
+                                            }`}
                                             style={{
                                                 background: T.isDark ? "rgba(255,255,255,0.02)" : "#ffffff",
                                                 borderColor: isCritical ? "rgba(239,68,68,0.3)" : isHigh ? "rgba(245,158,11,0.25)" : T.panelBorder

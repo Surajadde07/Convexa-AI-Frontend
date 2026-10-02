@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useLocation } from "react-router-dom";
 import api, { getUser } from "../services/api.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import logo from "../assets/CONVEXA_AI_logo.png";
@@ -300,6 +300,7 @@ const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 export default function CallDetailsPage() {
     const { id }        = useParams();
     const navigate      = useNavigate();
+    const location      = useLocation();
     const { currentWorkspace } = useWorkspace();
 
     const [call, setCall]               = useState(null);
@@ -586,7 +587,7 @@ export default function CallDetailsPage() {
                             className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition-all cursor-pointer">
                             Retry
                         </button>
-                        <button onClick={() => navigate(-1)}
+                        <button onClick={() => location.state?.from ? navigate(location.state.from) : navigate(-1)}
                             className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold transition-all cursor-pointer">
                             Go back
                         </button>
@@ -669,7 +670,7 @@ export default function CallDetailsPage() {
                             )}
                         </button>
 
-                        <button onClick={() => navigate(-1)}
+                        <button onClick={() => location.state?.from ? navigate(location.state.from) : navigate(-1)}
                             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm text-slate-400
                                 hover:text-white hover:bg-white/8 border border-white/8 transition-all">
                             <ArrowLeft className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Back</span>

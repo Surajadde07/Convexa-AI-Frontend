@@ -4,7 +4,7 @@ import { logoutAndRedirect } from "../components/ProtectedRoute";
 import { Sidebar } from "../components/Sidebar.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import {
-    Building2, SlidersHorizontal, Sun, Moon, Menu, X, Save, Check, Upload, Trash2, Image
+    Building2, SlidersHorizontal, Sun, Moon, Menu, X, Save, Check, Upload, Trash2, Image, Target
 } from "lucide-react";
 
 function SectionLabel({ icon: Icon, children, tone = "#8b5cf6" }) {
@@ -64,6 +64,14 @@ export default function CompanySettings() {
     const [companySize, setCompanySize] = useState("");
     const [companyLogo, setCompanyLogo] = useState("");
 
+    // Performance Benchmarks state
+    const [qaTargetBenchmark, setQaTargetBenchmark] = useState(80.0);
+    const [coachingThreshold, setCoachingThreshold] = useState(70.0);
+    const [monitorThreshold, setMonitorThreshold] = useState(80.0);
+    const [savingBenchmarks, setSavingBenchmarks] = useState(false);
+    const [benchmarkSuccess, setBenchmarkSuccess] = useState(false);
+    const [benchmarkError, setBenchmarkError] = useState("");
+
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -87,6 +95,17 @@ export default function CompanySettings() {
             } catch (err) {
                 console.error("Failed to load company profile", err);
                 setError("Failed to load company profile.");
+            }
+
+            try {
+                const bRes = await api.get("/api/company/performance-benchmarks");
+                if (bRes.data) {
+                    setQaTargetBenchmark(bRes.data.qaTargetBenchmark ?? 80.0);
+                    setCoachingThreshold(bRes.data.coachingThreshold ?? 70.0);
+                    setMonitorThreshold(bRes.data.monitorThreshold ?? 80.0);
+                }
+            } catch (bErr) {
+                console.warn("Failed to load performance benchmarks", bErr);
             } finally {
                 setLoading(false);
             }
@@ -126,6 +145,64 @@ export default function CompanySettings() {
             setError(err.response?.data?.error || "Failed to update company profile.");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleSaveBenchmarks = async (e) => {
+        e.preventDefault();
+        if (!hasEditPermission) return;
+        setSavingBenchmarks(true);
+        setBenchmarkError("");
+        setBenchmarkSuccess(false);
+
+        const target = Number(qaTargetBenchmark);
+        const coaching = Number(coachingThreshold);
+        const monitor = Number(monitorThreshold);
+
+        if (isNaN(target) || target < 1 || target > 100) {
+            setBenchmarkError("Company QA Target must be between 1.0 and 100.0");
+            setSavingBenchmarks(false);
+            return;
+        }
+        if (isNaN(coaching) || coaching < 0 || coaching > 100) {
+            setBenchmarkError("Coaching Needed Threshold must be between 0.0 and 100.0");
+            setSavingBenchmarks(false);
+            return;
+        }
+        if (isNaN(monitor) || monitor < 0 || monitor > 100) {
+            setBenchmarkError("Monitor Threshold must be between 0.0 and 100.0");
+            setSavingBenchmarks(false);
+            return;
+        }
+        if (coaching > target) {
+            setBenchmarkError(`Coaching Needed Threshold (${coaching}) cannot exceed Company QA Target (${target})`);
+            setSavingBenchmarks(false);
+            return;
+        }
+        if (coaching > monitor) {
+            setBenchmarkError(`Coaching Needed Threshold (${coaching}) cannot exceed Monitor Threshold (${monitor})`);
+            setSavingBenchmarks(false);
+            return;
+        }
+
+        try {
+            const res = await api.patch("/api/company/performance-benchmarks", {
+                qaTargetBenchmark: target,
+                coachingThreshold: coaching,
+                monitorThreshold: monitor
+            });
+            if (res.data) {
+                setQaTargetBenchmark(res.data.qaTargetBenchmark);
+                setCoachingThreshold(res.data.coachingThreshold);
+                setMonitorThreshold(res.data.monitorThreshold);
+            }
+            setBenchmarkSuccess(true);
+            setTimeout(() => setBenchmarkSuccess(false), 3000);
+        } catch (err) {
+            console.error("Failed to update performance benchmarks", err);
+            setBenchmarkError(err.response?.data?.error || "Failed to update performance benchmarks.");
+        } finally {
+            setSavingBenchmarks(false);
         }
     };
 
@@ -288,6 +365,7 @@ export default function CompanySettings() {
                             </div>
                         </Panel>
                     ) : (
+                        <>
                         <form onSubmit={handleSubmit}>
                             <Panel T={T} className="space-y-5">
                                 <SectionLabel icon={Building2} tone="#8b5cf6">Organization Profile</SectionLabel>
@@ -403,6 +481,107 @@ export default function CompanySettings() {
                                 )}
                             </Panel>
                         </form>
+
+                        {/* Executive Performance Benchmarks Panel */}
+                        <form onSubmit={handleSaveBenchmarks} className="mt-6">
+                            <Panel T={T} className="space-y-5">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                    <SectionLabel icon={Target} tone="#06b6d4">Executive Performance Benchmarks</SectionLabel>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                          style={{ background: "rgba(6,182,212,0.12)", color: "#22d3ee", border: "1px solid rgba(6,182,212,0.25)" }}>
+                                        Enterprise Configuration
+                                    </span>
+                                </div>
+                                <p className="text-xs" style={{ color: T.textMuted }}>
+                                    Configure company-wide QA scoring targets and operational coaching thresholds used across the Performance Center, Leaderboard, and Coaching Intelligence. Only authorized Owner/Admin users can change these values.
+                                </p>
+
+                                {benchmarkError && (
+                                    <div className="p-3 text-xs font-bold rounded-xl border flex items-center gap-2"
+                                         style={{ background: "rgba(239,68,68,0.1)", borderColor: "rgba(239,68,68,0.22)", color: "#f87171" }}>
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                                        {benchmarkError}
+                                    </div>
+                                )}
+
+                                {benchmarkSuccess && (
+                                    <div className="p-3 text-xs font-bold rounded-xl border flex items-center gap-2"
+                                         style={{ background: "rgba(16,185,129,0.1)", borderColor: "rgba(16,185,129,0.22)", color: "#34d399" }}>
+                                        <Check size={14} />
+                                        Performance benchmarks updated successfully! The Performance Center is now recalculated against your custom standards.
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <Field label="Company QA Target (pts)" T={T}>
+                                        <input
+                                            type="number"
+                                            step="0.5"
+                                            min="1"
+                                            max="100"
+                                            required
+                                            value={qaTargetBenchmark}
+                                            onChange={e => setQaTargetBenchmark(e.target.value)}
+                                            disabled={!hasEditPermission || savingBenchmarks}
+                                            className="w-full px-3 py-2 rounded-xl text-xs font-semibold outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                                            style={inputStyle(T)}
+                                        />
+                                        <span className="text-[10px] mt-1 block" style={{ color: T.textFaint }}>
+                                            The desired QA performance benchmark for your organization. Performance Center uses this value to compare team and representative QA scores.
+                                        </span>
+                                    </Field>
+
+                                    <Field label="Coaching Needed Threshold (pts)" T={T}>
+                                        <input
+                                            type="number"
+                                            step="0.5"
+                                            min="0"
+                                            max="100"
+                                            required
+                                            value={coachingThreshold}
+                                            onChange={e => setCoachingThreshold(e.target.value)}
+                                            disabled={!hasEditPermission || savingBenchmarks}
+                                            className="w-full px-3 py-2 rounded-xl text-xs font-semibold outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                                            style={inputStyle(T)}
+                                        />
+                                        <span className="text-[10px] mt-1 block" style={{ color: T.textFaint }}>
+                                            The QA threshold used to identify representatives who may need coaching intervention (default: 70.0).
+                                        </span>
+                                    </Field>
+
+                                    <Field label="Monitor Threshold (pts)" T={T}>
+                                        <input
+                                            type="number"
+                                            step="0.5"
+                                            min="0"
+                                            max="100"
+                                            required
+                                            value={monitorThreshold}
+                                            onChange={e => setMonitorThreshold(e.target.value)}
+                                            disabled={!hasEditPermission || savingBenchmarks}
+                                            className="w-full px-3 py-2 rounded-xl text-xs font-semibold outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                                            style={inputStyle(T)}
+                                        />
+                                        <span className="text-[10px] mt-1 block" style={{ color: T.textFaint }}>
+                                            The QA threshold used to identify representatives who should be monitored (default: 80.0).
+                                        </span>
+                                    </Field>
+                                </div>
+
+                                {hasEditPermission && (
+                                    <div className="flex justify-end pt-4" style={{ borderTop: `1px solid ${T.divider}` }}>
+                                        <button
+                                            type="submit"
+                                            disabled={savingBenchmarks}
+                                            className="flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg disabled:opacity-50"
+                                        >
+                                            <Save size={13} /> {savingBenchmarks ? "Updating Benchmarks..." : "Save Benchmarks"}
+                                        </button>
+                                    </div>
+                                )}
+                            </Panel>
+                        </form>
+                        </>
                     )}
                 </main>
             </div>

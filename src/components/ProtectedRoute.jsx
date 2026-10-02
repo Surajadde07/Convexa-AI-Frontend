@@ -79,7 +79,7 @@ export function logoutAndRedirect() {
 //   <ProtectedRoute roles={["MANAGER", "ADMIN"]}><CompanyDashboard /></ProtectedRoute>
 export default function ProtectedRoute({ children, roles }) {
     const location = useLocation();
-    const { workspaces, currentWorkspace, loading, initialized } = useWorkspace();
+    const { workspaces, currentWorkspace, loading, initialized, error } = useWorkspace();
 
     // ── Layer 3: pageshow catches bfcache restores ────────────────────────────
     useEffect(() => {
@@ -129,6 +129,38 @@ export default function ProtectedRoute({ children, roles }) {
                 <div className="space-y-4 text-center">
                     <div className="w-16 h-16 border-4 border-violet-500/30 border-t-violet-500 rounded-full animate-spin mx-auto" />
                     <p className="text-sm font-semibold text-slate-400">Loading workspace context…</p>
+                </div>
+            </div>
+        );
+    }
+
+    // If an error occurred connecting/syncing workspaces (e.g. backend restarting, network error, 403),
+    // show an explicit retry screen rather than falsely claiming the user was removed from their workspace!
+    if (error && workspaces.length === 0) {
+        return (
+            <div className="min-h-screen flex flex-col items-center justify-center bg-[#05060A] text-white p-6">
+                <div className="max-w-md w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-2xl backdrop-blur-xl">
+                    <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto text-xl font-bold">
+                        ⚠️
+                    </div>
+                    <h2 className="text-lg font-bold text-slate-100">Unable to Connect to Workspace</h2>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                        Could not synchronize your workspace information from the server. Please check that the backend server is running and try again.
+                    </p>
+                    <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                        <button
+                            onClick={() => window.location.reload()}
+                            className="flex-1 py-2.5 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition-colors cursor-pointer"
+                        >
+                            Retry Connection
+                        </button>
+                        <button
+                            onClick={logoutAndRedirect}
+                            className="py-2.5 px-4 rounded-xl border border-slate-700 hover:border-slate-600 text-slate-300 font-bold text-xs transition-colors cursor-pointer"
+                        >
+                            Sign Out
+                        </button>
+                    </div>
                 </div>
             </div>
         );
