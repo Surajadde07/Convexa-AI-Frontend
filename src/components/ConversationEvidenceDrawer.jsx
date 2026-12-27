@@ -1,12 +1,27 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api.js";
 import {
     X, Play, Pause, Volume2, VolumeX, Search, Copy, Check,
     Clock, AlertTriangle, CheckCircle2, MessageSquare, ShieldAlert,
     ExternalLink, Plus, Sparkles, Brain, Target, User, FileText,
-    TrendingDown, TrendingUp, AlertOctagon, RotateCcw
+    TrendingDown, TrendingUp, AlertOctagon, RotateCcw, BarChart2,
+    AlertCircle, Briefcase, Flame, ListChecks, Link2,
+    ChevronUp, ChevronDown, CheckSquare
 } from "lucide-react";
+
+function formatCurrency(val) {
+    if (val == null || isNaN(val)) return null;
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
+}
+
+function getScoreColor(score) {
+    if (score == null) return "text-slate-400";
+    if (score >= 80) return "text-emerald-400";
+    if (score >= 70) return "text-blue-400";
+    if (score >= 50) return "text-amber-400";
+    return "text-rose-400";
+}
 
 /**
  * Formats seconds into mm:ss
@@ -30,37 +45,9 @@ function parseTimeSeconds(ts) {
 }
 
 /**
- * Text highlight component for transcript search
+ * Formats transcript text with conversational speaker turns and indexed search highlights
  */
-function HighlightedTranscript({ text, query }) {
-    if (!query || !query.trim()) {
-        return <span className="whitespace-pre-wrap">{text}</span>;
-    }
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const parts = text.split(new RegExp(`(${escaped})`, "gi"));
-    return (
-        <span className="whitespace-pre-wrap">
-            {parts.map((part, i) =>
-                part.toLowerCase() === query.toLowerCase() ? (
-                    <mark
-                        key={i}
-                        className="rounded px-1 py-0.5 font-bold"
-                        style={{ background: "rgba(245, 158, 11, 0.4)", color: "#fef3c7" }}
-                    >
-                        {part}
-                    </mark>
-                ) : (
-                    part
-                )
-            )}
-        </span>
-    );
-}
-
-/**
- * Formats transcript text with conversational speaker turns if detected
- */
-function FormattedTranscript({ transcript, searchQuery }) {
+function FormattedTranscript({ transcript, searchQuery, activeMatchIndex }) {
     if (!transcript || !transcript.trim()) {
         return (
             <div className="py-12 text-center text-slate-500 text-xs italic">
@@ -69,9 +56,43 @@ function FormattedTranscript({ transcript, searchQuery }) {
         );
     }
 
-    // Check if lines follow Speaker: or Agent: or Customer: pattern
     const lines = transcript.split(/\r?\n/).filter(line => line.trim().length > 0);
     const isDialogue = lines.some(l => /^(agent|rep|customer|caller|speaker\s*\d+|user|client)\s*:/i.test(l.trim()));
+
+    // Shared counter to index each highlight sequentially across the transcript
+    let matchCounter = 0;
+
+    const renderTextWithHighlights = (text) => {
+        if (!searchQuery || !searchQuery.trim()) {
+            return <span className="whitespace-pre-wrap">{text}</span>;
+        }
+        const escaped = searchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const parts = text.split(new RegExp(`(${escaped})`, "gi"));
+        return (
+            <span className="whitespace-pre-wrap">
+                {parts.map((part, i) => {
+                    if (part.toLowerCase() === searchQuery.toLowerCase().trim()) {
+                        const currentIdx = matchCounter++;
+                        const isActive = currentIdx === activeMatchIndex;
+                        return (
+                            <mark
+                                key={i}
+                                data-match-idx={currentIdx}
+                                className={`rounded px-1 py-0.5 transition-all ${
+                                    isActive
+                                        ? "bg-amber-400 text-slate-950 font-black ring-2 ring-amber-300 ring-offset-1 ring-offset-slate-900 shadow-md scale-105 inline-block"
+                                        : "bg-amber-500/30 text-amber-200 font-semibold"
+                                }`}
+                            >
+                                {part}
+                            </mark>
+                        );
+                    }
+                    return part;
+                })}
+            </span>
+        );
+    };
 
     if (isDialogue && lines.length > 1) {
         return (
@@ -96,15 +117,15 @@ function FormattedTranscript({ transcript, searchQuery }) {
                                         isAgent ? "text-violet-400" : "text-amber-400"
                                     }`}
                                 >
-                                    {speaker}:
+                                    {renderTextWithHighlights(speaker + ":")}
                                 </span>
-                                <HighlightedTranscript text={content} query={searchQuery} />
+                                {renderTextWithHighlights(content)}
                             </div>
                         );
                     }
                     return (
                         <div key={idx} className="text-slate-300">
-                            <HighlightedTranscript text={line} query={searchQuery} />
+                            {renderTextWithHighlights(line)}
                         </div>
                     );
                 })}
@@ -115,7 +136,7 @@ function FormattedTranscript({ transcript, searchQuery }) {
     // Default continuous text format
     return (
         <div className="text-xs text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">
-            <HighlightedTranscript text={transcript} query={searchQuery} />
+            {renderTextWithHighlights(transcript)}
         </div>
     );
 }
@@ -135,8 +156,10 @@ export default function ConversationEvidenceDrawer({
     companySlug,
     targetBenchmark = 80.0,
     coachingThreshold = 70.0,
+    isOpen = true,
     onClose,
     onCreateCoachingAction,
+    onLinkDeal,
     T,
 }) {
     const [evidence, setEvidence] = useState(null);
@@ -151,14 +174,58 @@ export default function ConversationEvidenceDrawer({
     const [playbackRate, setPlaybackRate] = useState(1);
     const [isMuted, setIsMuted] = useState(false);
 
-    // Transcript UI state
+    // Transcript UI & Search Navigation state
     const [searchQuery, setSearchQuery] = useState("");
+    const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+    const transcriptContainerRef = useRef(null);
     const [copied, setCopied] = useState(false);
     const [activeTab, setActiveTab] = useState("transcript"); // "transcript" | "summary" | "timeline"
 
-    // Fetch evidence data
+    // Calculate total matches for current search query
+    const searchMatchCount = useMemo(() => {
+        if (!searchQuery || !searchQuery.trim() || !evidence?.transcript) return 0;
+        const escaped = searchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const matches = evidence.transcript.match(new RegExp(escaped, "gi"));
+        return matches ? matches.length : 0;
+    }, [searchQuery, evidence?.transcript]);
+
+    const handlePrevMatch = () => {
+        if (searchMatchCount === 0) return;
+        setActiveMatchIndex(prev => (prev - 1 + searchMatchCount) % searchMatchCount);
+    };
+
+    const handleNextMatch = () => {
+        if (searchMatchCount === 0) return;
+        setActiveMatchIndex(prev => (prev + 1) % searchMatchCount);
+    };
+
+    const handleSearchKeyDown = (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            if (e.shiftKey) {
+                handlePrevMatch();
+            } else {
+                handleNextMatch();
+            }
+        }
+    };
+
+    // Auto-scroll to active match when activeMatchIndex changes
     useEffect(() => {
-        if (!callId) return;
+        if (searchMatchCount > 0 && transcriptContainerRef.current) {
+            const el = transcriptContainerRef.current.querySelector(`[data-match-idx="${activeMatchIndex}"]`);
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+    }, [activeMatchIndex, searchMatchCount]);
+
+    // Fetch evidence data
+    const fetchEvidence = () => {
+        if (!callId || isOpen === false) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         setError(null);
 
@@ -177,7 +244,11 @@ export default function ConversationEvidenceDrawer({
             .finally(() => {
                 setLoading(false);
             });
-    }, [callId, dimensionKey, repId]);
+    };
+
+    useEffect(() => {
+        fetchEvidence();
+    }, [callId, dimensionKey, repId, isOpen]);
 
     // Handle audio events
     useEffect(() => {
@@ -218,6 +289,17 @@ export default function ConversationEvidenceDrawer({
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [onClose]);
+
+    // Lock background page scroll when evidence drawer is mounted/open
+    useEffect(() => {
+        if (isOpen) {
+            const originalOverflow = document.body.style.overflow;
+            document.body.style.overflow = "hidden";
+            return () => {
+                document.body.style.overflow = originalOverflow;
+            };
+        }
+    }, [isOpen]);
 
     const togglePlay = () => {
         const audio = audioRef.current;
@@ -275,6 +357,8 @@ export default function ConversationEvidenceDrawer({
         });
     };
 
+    if (!callId || isOpen === false) return null;
+
     return (
         <div
             className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm transition-opacity"
@@ -306,7 +390,7 @@ export default function ConversationEvidenceDrawer({
                             )}
                             {evidence?.evidenceState && (
                                 <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold border ${
                                         evidence.evidenceState === "PRECISE"
                                             ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
                                             : evidence.evidenceState === "TRANSCRIPT"
@@ -314,9 +398,24 @@ export default function ConversationEvidenceDrawer({
                                             : "bg-amber-500/15 border-amber-500/30 text-amber-400"
                                     }`}
                                 >
-                                    {evidence.evidenceState === "PRECISE" && "🎯 Precise Evidence"}
-                                    {evidence.evidenceState === "TRANSCRIPT" && "📝 Transcript Evidence"}
-                                    {evidence.evidenceState === "METADATA" && "📊 Metadata Only"}
+                                    {evidence.evidenceState === "PRECISE" && (
+                                        <>
+                                            <Target size={11} className="text-emerald-400 flex-shrink-0" />
+                                            <span>Precise Evidence</span>
+                                        </>
+                                    )}
+                                    {evidence.evidenceState === "TRANSCRIPT" && (
+                                        <>
+                                            <FileText size={11} className="text-slate-300 flex-shrink-0" />
+                                            <span>Transcript Evidence</span>
+                                        </>
+                                    )}
+                                    {evidence.evidenceState === "METADATA" && (
+                                        <>
+                                            <BarChart2 size={11} className="text-amber-400 flex-shrink-0" />
+                                            <span>Metadata Only</span>
+                                        </>
+                                    )}
                                 </span>
                             )}
                         </div>
@@ -324,7 +423,7 @@ export default function ConversationEvidenceDrawer({
                             {evidence?.fileName || `Call #${callId}`}
                         </h2>
                         <p className="text-xs text-slate-400 mt-0.5">
-                            {evidence?.representativeName} · {evidence?.department || "Sales"} · {evidence?.callDate ? new Date(evidence.callDate).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Recent"}
+                            {evidence?.representativeName} · {evidence?.department || "Sales"} · Recorded: {evidence?.callDate ? new Date(evidence.callDate).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Recent"}
                         </p>
                     </div>
 
@@ -359,81 +458,407 @@ export default function ConversationEvidenceDrawer({
 
                     {!loading && !error && evidence && (
                         <>
-                            {/* Diagnostic KPI Strip */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                                        Overall Score
-                                    </span>
-                                    <div className="flex items-baseline gap-1.5 mt-1">
-                                        <span className="text-lg font-black text-white">
-                                            {evidence.overallScore ?? "–"}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500">/100 QA</span>
-                                    </div>
-                                </div>
-
-                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
-                                        {evidence.competencyName || "Competency"}
-                                    </span>
-                                    <div className="flex items-baseline gap-1.5 mt-1">
-                                        <span
-                                            className={`text-lg font-black ${
-                                                (evidence.competencyScore ?? 100) < coachingThreshold
-                                                    ? "text-rose-400"
-                                                    : (evidence.competencyScore ?? 100) < targetBenchmark
-                                                    ? "text-amber-400"
-                                                    : "text-emerald-400"
-                                            }`}
-                                        >
-                                            {evidence.competencyScore ?? "–"}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500">
-                                            (vs {targetBenchmark} target)
+                            {/* ── 1. EXECUTIVE SUMMARY ── */}
+                            {evidence.summary && (
+                                <div className="p-4 rounded-xl border bg-slate-900/50 border-slate-800 space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10.5px] font-black uppercase tracking-wider text-violet-400 flex items-center gap-1.5">
+                                            <Brain size={13} /> Executive Summary
                                         </span>
                                     </div>
+                                    <p className="text-xs text-slate-200 leading-relaxed font-sans">
+                                        {evidence.summary}
+                                    </p>
                                 </div>
+                            )}
 
-                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                                        Team Avg
+                            {/* ── 2. COMMERCIAL CONTEXT ── */}
+                            <div className="p-4 rounded-xl border bg-slate-900/50 border-slate-800 space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10.5px] font-black uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+                                        <Briefcase size={13} /> Commercial Context
                                     </span>
-                                    <div className="flex items-baseline gap-1.5 mt-1">
-                                        <span className="text-lg font-black text-slate-300">
-                                            {evidence.teamCompetencyAvg ?? "–"}
-                                        </span>
-                                        {evidence.deltaVsTeamAvg != null && (
-                                            <span
-                                                className={`text-[10px] font-bold ${
-                                                    evidence.deltaVsTeamAvg >= 0 ? "text-emerald-400" : "text-rose-400"
-                                                }`}
-                                            >
-                                                {evidence.deltaVsTeamAvg >= 0 ? `+${evidence.deltaVsTeamAvg}` : evidence.deltaVsTeamAvg}
+                                    {evidence.dealId ? (
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/20 font-mono">
+                                                Linked Deal #{evidence.dealId}
                                             </span>
-                                        )}
-                                    </div>
+                                            {onLinkDeal && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onLinkDeal({
+                                                        id: evidence.callId,
+                                                        fileName: evidence.fileName,
+                                                        dealId: evidence.dealId,
+                                                        dealName: evidence.dealName,
+                                                        dealValue: evidence.dealValue,
+                                                        dealStage: evidence.dealStage,
+                                                        accountName: evidence.accountName
+                                                    })}
+                                                    className="text-[10px] font-semibold text-violet-400 hover:text-violet-300 ml-1 cursor-pointer"
+                                                >
+                                                    Change
+                                                </button>
+                                            )}
+                                        </div>
+                                    ) : onLinkDeal ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => onLinkDeal({
+                                                id: evidence.callId,
+                                                fileName: evidence.fileName
+                                            })}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold text-violet-300 bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 transition-all cursor-pointer"
+                                        >
+                                            <Plus size={10} /> Link Deal
+                                        </button>
+                                    ) : (
+                                        <span className="text-[10px] text-slate-500 italic">No deal linked</span>
+                                    )}
                                 </div>
 
-                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                                        Sentiment
-                                    </span>
-                                    <div className="mt-1">
-                                        <span
-                                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                evidence.sentiment === "POSITIVE"
-                                                    ? "bg-emerald-500/15 text-emerald-400"
-                                                    : evidence.sentiment === "NEGATIVE"
-                                                    ? "bg-rose-500/15 text-rose-400"
-                                                    : "bg-amber-500/15 text-amber-400"
-                                            }`}
-                                        >
-                                            {evidence.sentiment || "NEUTRAL"}
-                                        </span>
+                                {evidence.dealId ? (
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                                        <div>
+                                            <span className="text-[10px] text-slate-400 block font-medium">Account</span>
+                                            <span className="font-bold text-slate-100 truncate block mt-0.5" title={evidence.accountName}>
+                                                {evidence.accountName?.trim() || "Unassigned account"}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-slate-400 block font-medium">Deal</span>
+                                            <span className="font-bold text-slate-100 truncate block mt-0.5" title={evidence.dealName}>
+                                                {evidence.dealName?.trim() || "Untitled deal"}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-slate-400 block font-medium">Stage & Value</span>
+                                            <div className="flex items-baseline gap-1 mt-0.5">
+                                                <span className="font-bold text-emerald-400">
+                                                    {formatCurrency(evidence.dealValue) || "—"}
+                                                </span>
+                                                {evidence.dealStage && (
+                                                    <span className="text-[10.5px] text-slate-400 capitalize">
+                                                        · {evidence.dealStage.toLowerCase()}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
+                                ) : (
+                                    <div className="py-2.5 px-3 rounded-lg bg-slate-900/60 border border-slate-800/80 flex items-center justify-between text-xs">
+                                        <span className="text-slate-400 text-[11px]">No commercial pipeline deal linked to this conversation</span>
+                                        <span className="text-[10px] font-mono text-slate-500">Unlinked</span>
+                                    </div>
+                                )}
+
+                                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800">
+                                    {evidence.buyingIntent && evidence.buyingIntent !== "N/A" && (
+                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                            evidence.buyingIntent === "High"
+                                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                                : evidence.buyingIntent === "Medium"
+                                                ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                                                : "bg-slate-800 text-slate-400 border-slate-700"
+                                        }`}>
+                                            <Flame size={10} /> {evidence.buyingIntent} Intent
+                                        </span>
+                                    )}
+                                    {evidence.callType && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700">
+                                            {evidence.callType}
+                                        </span>
+                                    )}
+                                    {evidence.outcomeStatus && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700">
+                                            Outcome: {evidence.outcomeStatus}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
+
+                            {/* ── 3. DIAGNOSTIC KPI STRIP (No duplicate synonymous cards) ── */}
+                            {(() => {
+                                const isSpecificCompetency = evidence.competencyKey &&
+                                    evidence.competencyKey !== "overallScore" &&
+                                    evidence.competencyName !== "Overall QA";
+                                const effectiveBenchmark = (evidence.targetBenchmark != null && !isNaN(evidence.targetBenchmark))
+                                    ? Number(evidence.targetBenchmark)
+                                    : (targetBenchmark ?? 80.0);
+
+                                return (
+                                    <div className="space-y-2.5">
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                            {/* Card 1: Overall QA Score */}
+                                            <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
+                                                    Overall QA Score
+                                                </span>
+                                                <div className="flex items-baseline gap-1.5 mt-1">
+                                                    <span
+                                                        className={`text-lg font-black ${
+                                                            (evidence.overallScore ?? 100) < coachingThreshold
+                                                                ? "text-rose-400"
+                                                                : (evidence.overallScore ?? 100) < effectiveBenchmark
+                                                                ? "text-amber-400"
+                                                                : "text-emerald-400"
+                                                        }`}
+                                                    >
+                                                        {evidence.overallScore ?? "–"}
+                                                    </span>
+                                                    <span className="text-[10px] text-slate-500">/100 QA</span>
+                                                </div>
+                                                <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                                                    Target: {effectiveBenchmark}
+                                                </span>
+                                            </div>
+
+                                            {/* Card 2: Scoped Competency (if specific) OR Workspace Benchmark (if general) */}
+                                            {isSpecificCompetency ? (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
+                                                        {evidence.competencyName}
+                                                    </span>
+                                                    <div className="flex items-baseline gap-1.5 mt-1">
+                                                        <span
+                                                            className={`text-lg font-black ${
+                                                                (evidence.competencyScore ?? 100) < coachingThreshold
+                                                                    ? "text-rose-400"
+                                                                    : (evidence.competencyScore ?? 100) < targetBenchmark
+                                                                    ? "text-amber-400"
+                                                                    : "text-emerald-400"
+                                                            }`}
+                                                        >
+                                                            {evidence.competencyScore ?? "–"}
+                                                        </span>
+                                                        <span className="text-[10px] text-slate-500">/100</span>
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-0.5 block">
+                                                        Focus Diagnostic
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
+                                                        Workspace Avg
+                                                    </span>
+                                                    <div className="flex items-baseline gap-1.5 mt-1">
+                                                        <span className="text-lg font-black text-slate-300">
+                                                            {evidence.teamCompetencyAvg != null ? evidence.teamCompetencyAvg : "–"}
+                                                        </span>
+                                                        {evidence.deltaVsTeamAvg != null && (
+                                                            <span
+                                                                className={`text-[10px] font-bold ${
+                                                                    evidence.deltaVsTeamAvg >= 0 ? "text-emerald-400" : "text-rose-400"
+                                                                }`}
+                                                            >
+                                                                {evidence.deltaVsTeamAvg >= 0 ? `+${evidence.deltaVsTeamAvg}` : evidence.deltaVsTeamAvg}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-0.5 block truncate">
+                                                        {evidence.teamCompetencyAvg != null ? "Observed baseline" : "Uncalibrated"}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {/* Card 3: Workspace Avg (if specific competency) OR Sentiment */}
+                                            {isSpecificCompetency ? (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
+                                                        Workspace Avg
+                                                    </span>
+                                                    <div className="flex items-baseline gap-1.5 mt-1">
+                                                        <span className="text-lg font-black text-slate-300">
+                                                            {evidence.teamCompetencyAvg != null ? evidence.teamCompetencyAvg : "–"}
+                                                        </span>
+                                                        {evidence.deltaVsTeamAvg != null && (
+                                                            <span
+                                                                className={`text-[10px] font-bold ${
+                                                                    evidence.deltaVsTeamAvg >= 0 ? "text-emerald-400" : "text-rose-400"
+                                                                }`}
+                                                            >
+                                                                {evidence.deltaVsTeamAvg >= 0 ? `+${evidence.deltaVsTeamAvg}` : evidence.deltaVsTeamAvg}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-0.5 block truncate">
+                                                        {evidence.teamCompetencyAvg != null ? "Observed baseline" : "Uncalibrated"}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                        Sentiment
+                                                    </span>
+                                                    <div className="mt-1">
+                                                        <span
+                                                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                                                                evidence.sentiment === "POSITIVE"
+                                                                    ? "bg-emerald-500/15 text-emerald-400"
+                                                                    : evidence.sentiment === "NEGATIVE"
+                                                                    ? "bg-rose-500/15 text-rose-400"
+                                                                    : "bg-amber-500/15 text-amber-400"
+                                                            }`}
+                                                        >
+                                                            {evidence.sentiment || "NEUTRAL"}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-1 block">
+                                                        Tone Analysis
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {/* Card 4: Sentiment (if specific competency) OR Commercial Intent / Signal */}
+                                            {isSpecificCompetency ? (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                        Sentiment
+                                                    </span>
+                                                    <div className="mt-1">
+                                                        <span
+                                                            className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
+                                                                evidence.sentiment === "POSITIVE"
+                                                                    ? "bg-emerald-500/15 text-emerald-400"
+                                                                    : evidence.sentiment === "NEGATIVE"
+                                                                    ? "bg-rose-500/15 text-rose-400"
+                                                                    : "bg-amber-500/15 text-amber-400"
+                                                            }`}
+                                                        >
+                                                            {evidence.sentiment || "NEUTRAL"}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-1 block">
+                                                        Tone Analysis
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="p-3 rounded-xl border bg-slate-900/40 border-slate-800">
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                        Intent & Type
+                                                    </span>
+                                                    <div className="flex items-baseline gap-1.5 mt-1">
+                                                        <span className="text-sm font-bold text-slate-200 truncate">
+                                                            {evidence.buyingIntent && evidence.buyingIntent !== "N/A"
+                                                                ? `${evidence.buyingIntent} Intent`
+                                                                : (evidence.callType || "General Call")}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[9.5px] text-slate-500 mt-0.5 block truncate">
+                                                        {evidence.outcomeStatus ? `Outcome: ${evidence.outcomeStatus}` : "Commercial Signal"}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Sourced Competency Breakdown Strip (when genuine scores exist) */}
+                                        {(evidence.communication != null || evidence.problemResolution != null || evidence.professionalism != null || evidence.customerSatisfaction != null) && (
+                                            <div className="space-y-2">
+                                                <div className="p-2.5 rounded-xl border bg-slate-900/30 border-slate-800/80">
+                                                    <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-800/60">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                            Competency Diagnostic Breakdown
+                                                        </span>
+                                                        <span className="text-[9.5px] text-slate-500">
+                                                            QA Target: {effectiveBenchmark}
+                                                        </span>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                                                        <div className="flex items-center justify-between px-2 py-1 rounded bg-slate-900/50 border border-slate-800/60">
+                                                            <span className="text-[10px] text-slate-400">Communication</span>
+                                                            <span className={`font-mono font-bold text-xs ${getScoreColor(evidence.communication)}`}>
+                                                                {evidence.communication ?? "—"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between px-2 py-1 rounded bg-slate-900/50 border border-slate-800/60">
+                                                            <span className="text-[10px] text-slate-400">Problem Res.</span>
+                                                            <span className={`font-mono font-bold text-xs ${getScoreColor(evidence.problemResolution)}`}>
+                                                                {evidence.problemResolution ?? "—"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between px-2 py-1 rounded bg-slate-900/50 border border-slate-800/60">
+                                                            <span className="text-[10px] text-slate-400">Professionalism</span>
+                                                            <span className={`font-mono font-bold text-xs ${getScoreColor(evidence.professionalism)}`}>
+                                                                {evidence.professionalism ?? "—"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between px-2 py-1 rounded bg-slate-900/50 border border-slate-800/60">
+                                                            <span className="text-[10px] text-slate-400">Satisfaction</span>
+                                                            <span className={`font-mono font-bold text-xs ${getScoreColor(evidence.customerSatisfaction)}`}>
+                                                                {evidence.customerSatisfaction ?? "—"}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Lowest Competency Diagnostic Alert */}
+                                                {(() => {
+                                                    const scored = [
+                                                        { key: "problemResolution", label: "Problem Resolution", score: evidence.problemResolution },
+                                                        { key: "communication", label: "Communication", score: evidence.communication },
+                                                        { key: "professionalism", label: "Professionalism", score: evidence.professionalism },
+                                                        { key: "customerSatisfaction", label: "Customer Satisfaction", score: evidence.customerSatisfaction }
+                                                    ].filter(c => c.score != null);
+
+                                                    if (scored.length === 0) return null;
+                                                    const lowest = [...scored].sort((a, b) => a.score - b.score)[0];
+                                                    const isBelowBenchmark = lowest.score < effectiveBenchmark;
+                                                    const ptsBelow = (effectiveBenchmark - lowest.score).toFixed(0);
+
+                                                    return (
+                                                        <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                                                            isBelowBenchmark
+                                                                ? "bg-rose-500/10 border-rose-500/25 text-rose-200"
+                                                                : "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
+                                                        }`}>
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                {isBelowBenchmark ? (
+                                                                    <TrendingDown size={14} className="text-rose-400 flex-shrink-0" />
+                                                                ) : (
+                                                                    <TrendingUp size={14} className="text-emerald-400 flex-shrink-0" />
+                                                                )}
+                                                                <span className="truncate text-[11.5px]">
+                                                                    {isBelowBenchmark ? (
+                                                                        <>
+                                                                            <strong className="text-rose-300">Coaching Priority: </strong>
+                                                                            {lowest.label} scored {lowest.score}/100 ({ptsBelow} pts below overall QA target of {effectiveBenchmark})
+                                                                        </>
+                                                                    ) : (
+                                                                        <>
+                                                                            <strong className="text-emerald-300">Target Achieved: </strong>
+                                                                            All competencies meet or exceed the {effectiveBenchmark} overall QA target
+                                                                        </>
+                                                                    )}
+                                                                </span>
+                                                            </div>
+
+                                                            {isBelowBenchmark && onCreateCoachingAction && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        onCreateCoachingAction({
+                                                                            repId: evidence.representativeId || repId,
+                                                                            repName: evidence.representativeName || repName,
+                                                                            sourceCallId: evidence.callId,
+                                                                            dimensionName: lowest.label,
+                                                                            title: `Coach on ${lowest.label} (${evidence.fileName || `Call #${evidence.callId}`})`,
+                                                                            notes: `Diagnostic trigger: ${lowest.label} scored ${lowest.score}/100, which is ${ptsBelow} points below the workspace overall QA target (${effectiveBenchmark}/100).\nSource Call: #${evidence.callId}.`,
+                                                                        });
+                                                                    }}
+                                                                    className="px-2 py-0.5 rounded text-[10.5px] font-bold bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 flex-shrink-0 transition-colors cursor-pointer"
+                                                                >
+                                                                    Coach {lowest.label}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             {/* Evidence Reason Note */}
                             {evidence.evidenceReason && (
@@ -448,6 +873,80 @@ export default function ConversationEvidenceDrawer({
                                     )}
                                 </div>
                             )}
+
+                            {/* ── ATTACHED MANAGER COACHING ACTIONS ── */}
+                            <div className="p-4 rounded-xl border bg-slate-900/50 border-slate-800 space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10.5px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                                        <CheckSquare size={13} /> Manager Coaching Actions
+                                        {evidence.coachingActions && evidence.coachingActions.length > 0 && (
+                                            <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-500/20 text-emerald-300 font-mono">
+                                                {evidence.coachingActions.length}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {onCreateCoachingAction && (
+                                        <button
+                                            type="button"
+                                            onClick={handleInitiateCoaching}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer"
+                                        >
+                                            <Plus size={10} /> Add Action
+                                        </button>
+                                    )}
+                                </div>
+
+                                {evidence.coachingActions && evidence.coachingActions.length > 0 ? (
+                                    <div className="space-y-2">
+                                        {evidence.coachingActions.map((act) => (
+                                            <div
+                                                key={act.id}
+                                                className="p-2.5 rounded-lg border border-slate-800 bg-slate-950/60 flex items-start justify-between gap-2.5 text-xs"
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="font-bold text-white truncate max-w-sm">
+                                                            {act.title}
+                                                        </span>
+                                                        <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                                            act.status === "COMPLETED"
+                                                                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                                                                : act.status === "IN_PROGRESS"
+                                                                ? "bg-blue-500/15 border-blue-500/30 text-blue-300"
+                                                                : "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                                                        }`}>
+                                                            {act.status === "IN_PROGRESS" ? "In Progress" : act.status}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-3 text-[10.5px] text-slate-400 mt-1 flex-wrap">
+                                                        {act.sourceCompetency && (
+                                                            <span className="text-violet-400 font-medium">
+                                                                Focus: {act.sourceCompetency}
+                                                            </span>
+                                                        )}
+                                                        {act.assignedToName && (
+                                                            <span>Assignee: {act.assignedToName}</span>
+                                                        )}
+                                                        {act.dueDate && (
+                                                            <span>Due: {act.dueDate}</span>
+                                                        )}
+                                                    </div>
+                                                    {act.notes && (
+                                                        <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">
+                                                            {act.notes}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="py-2.5 px-3 rounded-lg bg-slate-900/60 border border-slate-800/80 flex items-center justify-between text-xs">
+                                        <span className="text-slate-400 text-[11px]">No manager coaching actions attached to this conversation</span>
+                                        <span className="text-[10px] font-mono text-slate-500">None</span>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* ── AUDIO PLAYER SECTION ── */}
                             <div className="p-4 rounded-xl border bg-slate-950/60 border-slate-800/80 space-y-3">
@@ -586,7 +1085,7 @@ export default function ConversationEvidenceDrawer({
                                         >
                                             AI Executive Summary
                                         </button>
-                                        {(evidence.riskFlags?.length > 0 || evidence.objections?.length > 0) && (
+                                        {(evidence.riskFlags?.length > 0 || evidence.objections?.length > 0 || evidence.actionItems?.length > 0) && (
                                             <button
                                                 onClick={() => setActiveTab("signals")}
                                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
@@ -595,7 +1094,7 @@ export default function ConversationEvidenceDrawer({
                                                         : "text-slate-400 hover:text-white"
                                                 }`}
                                             >
-                                                Signals & Risks
+                                                Signals & Actions
                                             </button>
                                         )}
                                     </div>
@@ -617,33 +1116,74 @@ export default function ConversationEvidenceDrawer({
                                     <div className="space-y-3">
                                         {evidence.transcriptAvailable ? (
                                             <>
-                                                {/* Search in transcript */}
-                                                <div className="relative">
-                                                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Search transcript conversation…"
-                                                        value={searchQuery}
-                                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-8 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-violet-500"
-                                                    />
-                                                    {searchQuery && (
-                                                        <button
-                                                            onClick={() => setSearchQuery("")}
-                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white text-xs"
-                                                        >
-                                                            <X size={12} />
-                                                        </button>
+                                                {/* Search in transcript with counter & navigation */}
+                                                <div className="flex items-center gap-1.5">
+                                                    <div className="relative flex-1">
+                                                        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Search transcript conversation…"
+                                                            value={searchQuery}
+                                                            onChange={(e) => {
+                                                                setSearchQuery(e.target.value);
+                                                                setActiveMatchIndex(0);
+                                                            }}
+                                                            onKeyDown={handleSearchKeyDown}
+                                                            className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-8 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-violet-500 transition-colors"
+                                                        />
+                                                        {searchQuery && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setSearchQuery(""); setActiveMatchIndex(0); }}
+                                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white text-xs cursor-pointer"
+                                                                title="Clear search"
+                                                                aria-label="Clear search"
+                                                            >
+                                                                <X size={12} />
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    {searchQuery.trim() && (
+                                                        <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs flex-shrink-0">
+                                                            <span className="text-[11px] font-mono text-slate-400">
+                                                                {searchMatchCount === 0
+                                                                    ? "No matches"
+                                                                    : `${activeMatchIndex + 1}/${searchMatchCount}`}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                disabled={searchMatchCount <= 1}
+                                                                onClick={handlePrevMatch}
+                                                                className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                                                title="Previous match (Shift+Enter)"
+                                                                aria-label="Previous search match"
+                                                            >
+                                                                <ChevronUp size={12} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={searchMatchCount <= 1}
+                                                                onClick={handleNextMatch}
+                                                                className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                                                title="Next match (Enter)"
+                                                                aria-label="Next search match"
+                                                            >
+                                                                <ChevronDown size={12} />
+                                                            </button>
+                                                        </div>
                                                     )}
                                                 </div>
 
                                                 <div
-                                                    className="p-4 rounded-xl border bg-slate-950/80 border-slate-800/80 max-h-96 overflow-y-auto"
+                                                    ref={transcriptContainerRef}
+                                                    className="p-4 rounded-xl border bg-slate-950/80 border-slate-800/80 max-h-96 overflow-y-auto scroll-smooth"
                                                     style={{ scrollbarWidth: "thin" }}
                                                 >
                                                     <FormattedTranscript
                                                         transcript={evidence.transcript}
                                                         searchQuery={searchQuery}
+                                                        activeMatchIndex={activeMatchIndex}
                                                     />
                                                 </div>
                                             </>
@@ -681,7 +1221,7 @@ export default function ConversationEvidenceDrawer({
                                                         <ul className="space-y-1 text-xs text-slate-300">
                                                             {evidence.strengths.map((str, sIdx) => (
                                                                 <li key={sIdx} className="flex items-start gap-1.5">
-                                                                    <span className="text-emerald-400 text-xs">✓</span>
+                                                                    <Check size={12} className="text-emerald-400 flex-shrink-0 mt-0.5" />
                                                                     <span>{str}</span>
                                                                 </li>
                                                             ))}
@@ -696,7 +1236,7 @@ export default function ConversationEvidenceDrawer({
                                                         <ul className="space-y-1 text-xs text-slate-300">
                                                             {evidence.improvements.map((imp, iIdx) => (
                                                                 <li key={iIdx} className="flex items-start gap-1.5">
-                                                                    <span className="text-amber-400 text-xs">!</span>
+                                                                    <AlertCircle size={12} className="text-amber-400 flex-shrink-0 mt-0.5" />
                                                                     <span>{imp}</span>
                                                                 </li>
                                                             ))}
@@ -740,6 +1280,24 @@ export default function ConversationEvidenceDrawer({
                                                             <span className="text-slate-200">{typeof obj === "string" ? obj : obj.objection}</span>
                                                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${obj.resolved ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"}`}>
                                                                 {obj.resolved ? "Resolved" : "Unresolved"}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {evidence.actionItems && evidence.actionItems.length > 0 && (
+                                            <div>
+                                                <span className="text-[10px] font-black uppercase tracking-wider text-blue-400 flex items-center gap-1.5 mb-2">
+                                                    <ListChecks size={12} /> Committed Action Items
+                                                </span>
+                                                <div className="space-y-1.5">
+                                                    {evidence.actionItems.map((item, aIdx) => (
+                                                        <div key={aIdx} className="p-2 rounded-lg border border-slate-800 bg-slate-900/60 flex items-center justify-between text-xs">
+                                                            <span className="text-slate-200">{typeof item === "string" ? item : item.title || item.task}</span>
+                                                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${item.completed ? "bg-emerald-500/20 text-emerald-400" : "bg-amber-500/20 text-amber-400"}`}>
+                                                                {item.completed ? "Completed" : "Pending"}
                                                             </span>
                                                         </div>
                                                     ))}

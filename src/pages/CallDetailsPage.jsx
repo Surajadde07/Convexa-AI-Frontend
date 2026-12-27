@@ -324,6 +324,8 @@ export default function CallDetailsPage() {
     const [audioCurrentSec, setAudioCurrentSec] = useState(0);
 
     // ── Deal Management Lite State ──────────────────────────────────────────
+    const [dealName, setDealName] = useState("");
+    const [accountName, setAccountName] = useState("");
     const [dealValue, setDealValue] = useState("");
     const [dealStatus, setDealStatus] = useState("OPEN");
     const [dealStage, setDealStage] = useState("DISCOVERY");
@@ -382,10 +384,14 @@ export default function CallDetailsPage() {
 
     useEffect(() => {
         if (call?.deal) {
+            setDealName(call.deal.dealName || "");
+            setAccountName(call.deal.accountName || "");
             setDealValue(call.deal.dealValue?.toString() || "");
             setDealStatus(call.deal.dealStatus || "OPEN");
             setDealStage(call.deal.dealStage || "DISCOVERY");
         } else {
+            setDealName("");
+            setAccountName("");
             setDealValue("");
             setDealStatus("OPEN");
             setDealStage("DISCOVERY");
@@ -394,7 +400,11 @@ export default function CallDetailsPage() {
     }, [call]);
 
     const handleSaveDeal = () => {
-        if (!dealValue || isNaN(Number(dealValue)) || Number(dealValue) < 0) {
+        if (!dealName || !dealName.trim()) {
+            setDealError("Please enter a deal name");
+            return;
+        }
+        if (dealValue !== "" && (isNaN(Number(dealValue)) || Number(dealValue) < 0)) {
             setDealError("Please enter a valid non-negative deal value");
             return;
         }
@@ -405,7 +415,9 @@ export default function CallDetailsPage() {
         const finalStage = dealStatus === "OPEN" ? dealStage : "CLOSED";
 
         api.post(`/api/calls/${id}/deal`, {
-            dealValue: Number(dealValue),
+            dealName: dealName.trim(),
+            accountName: accountName.trim() || null,
+            dealValue: dealValue !== "" ? Number(dealValue) : 0,
             dealStatus,
             dealStage: finalStage
         })
@@ -434,6 +446,8 @@ export default function CallDetailsPage() {
                 ...prev,
                 deal: null
             }));
+            setDealName("");
+            setAccountName("");
             setDealValue("");
             setDealStatus("OPEN");
             setDealStage("DISCOVERY");
@@ -904,6 +918,30 @@ export default function CallDetailsPage() {
                             </p>
 
                             <div className="space-y-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Deal Name *</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Acme Corp Enterprise Expansion"
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
+                                            value={dealName}
+                                            onChange={(e) => setDealName(e.target.value)}
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Account Name</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Acme Corporation"
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
+                                            value={accountName}
+                                            onChange={(e) => setAccountName(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                     <div>
                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Deal Value ($)</label>

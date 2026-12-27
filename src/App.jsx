@@ -35,6 +35,7 @@ import WorkspaceMembers from "./pages/WorkspaceMembers.jsx";
 import NoWorkspace from "./pages/NoWorkspace.jsx";
 import RevenueIntelligencePage from "./pages/RevenueIntelligencePage.jsx";
 import BillingSeatsPage from "./pages/BillingSeatsPage.jsx";
+import ExecutiveReportsPage from "./pages/ExecutiveReportsPage.jsx";
 
 function App() {
     return (
@@ -59,7 +60,7 @@ function App() {
                         <Route path="/analytics" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
                         <Route path="/upload" element={<ProtectedRoute><UploadForm /></ProtectedRoute>} />
                         <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
-                        <Route path="/reports" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
+                        <Route path="/reports" element={<ProtectedRoute><ExecutiveReportsPage /></ProtectedRoute>} />
                         <Route path="/revenue-intelligence" element={<ProtectedRoute roles={["OWNER"]}><RevenueIntelligencePage /></ProtectedRoute>} />
                         <Route path="/insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
                         <Route path="/ai-insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
@@ -81,7 +82,7 @@ function App() {
                         <Route path="/w/:companySlug/analytics" element={<ProtectedRoute><PerformanceCenterPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/upload" element={<ProtectedRoute><UploadForm /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
-                        <Route path="/w/:companySlug/reports" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
+                        <Route path="/w/:companySlug/reports" element={<ProtectedRoute><ExecutiveReportsPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/revenue-intelligence" element={<ProtectedRoute roles={["OWNER"]}><RevenueIntelligencePage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />
                         <Route path="/w/:companySlug/ai-insights" element={<ProtectedRoute><AIInsightsPage /></ProtectedRoute>} />

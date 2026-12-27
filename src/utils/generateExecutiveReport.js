@@ -155,6 +155,9 @@ export function generateExecutiveReport({
     companyName = "Workspace",
     companyLogo = null,
     dateRange = "30d",
+    reportTitle = "Executive Performance Report",
+    reportCode = "EBR-01",
+    reportCategory = "Comprehensive Brief",
     companyStats = null,
     briefingData = null,
     pipelineData = null,
@@ -162,6 +165,12 @@ export function generateExecutiveReport({
     dailyMetrics = [],
     calls = [],
     user = null,
+    reportOptions = {
+        includeAiBriefing: true,
+        includePipeline: true,
+        includeReps: true,
+        includeCalls: true,
+    },
 }) {
     const doc = new jsPDF({
         orientation: "portrait",
@@ -172,7 +181,7 @@ export function generateExecutiveReport({
     init(doc);
     drawPageBg();
 
-    const rangeTitle = dateRange === "7d" ? "Last 7 Days" : dateRange === "all" ? "All Time" : "Last 30 Days";
+    const rangeTitle = dateRange === "7d" ? "Last 7 Days" : dateRange === "90d" ? "Last 90 Days" : dateRange === "all" ? "All Time" : "Last 30 Days";
     const generatedDateStr = new Date().toLocaleDateString("en-US", {
         month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit"
     });
@@ -192,14 +201,14 @@ export function generateExecutiveReport({
     doc.text("CONVEXA AI", MARGIN + 6, y() + 11);
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(14);
+    doc.setFontSize(13);
     doc.setTextColor(...C.white);
-    doc.text("Executive Performance Report", MARGIN + 32, y() + 12);
+    doc.text(cleanText(reportTitle), MARGIN + 32, y() + 12);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(...C.muted);
-    doc.text("Conversation Intelligence & Organizational Quality Summary", MARGIN + 32, y() + 18);
+    doc.text(`${reportCode} · ${reportCategory} · Conversation & Revenue Intelligence`, MARGIN + 32, y() + 18);
 
     // Right Side Metadata
     doc.setFont("helvetica", "bold");
@@ -219,28 +228,32 @@ export function generateExecutiveReport({
     // ─── 2. EXECUTIVE SUMMARY (9-KPI GRID) ───────────────────────────────────
     sectionHeading("Executive Performance Summary", C.accent, `Workspace Governance · ${rangeTitle}`);
 
-    const avgScoreNum = companyStats?.avgScore ? Number(companyStats.avgScore).toFixed(1) : "89.6";
-    const posPctNum = companyStats?.positivePercent ?? 100;
-    const orgHealthNum = Math.min(100, Math.round((Number(avgScoreNum) * 0.7) + (posPctNum * 0.3)));
-    const activeSeatsNum = user?.currentSeatCount ?? 5;
-    const seatLimitNum = user?.seatLimit ?? 25;
-    const seatPctNum = Math.min(100, Math.round((activeSeatsNum / seatLimitNum) * 100));
+    const hasAvgScore = companyStats?.avgScore != null && Number(companyStats.avgScore) > 0;
+    const avgScoreNum = hasAvgScore ? Number(companyStats.avgScore).toFixed(1) : "—";
+    const hasPosPct = companyStats?.positivePercent != null;
+    const posPctNum = hasPosPct ? Number(companyStats.positivePercent).toFixed(1) : "—";
+    const orgHealthNum = hasAvgScore ? Math.min(100, Math.round((Number(companyStats.avgScore) * 0.7) + ((companyStats.positivePercent || 0) * 0.3))) : "—";
+    const activeSeatsNum = user?.currentSeatCount ?? 1;
+    const seatLimitNum = user?.seatLimit ?? 5;
+    const seatPctNum = seatLimitNum > 0 ? Math.min(100, Math.round((activeSeatsNum / seatLimitNum) * 100)) : 0;
     const totalCallsNum = companyStats?.totalCalls ?? calls.length;
-    const riskFlagsNum = companyStats?.riskFlagsCount ?? companyStats?.coachingNeededCount ?? 0;
-    const pipeCovered = pipelineData?.pipelineCovered ? formatCurrency(pipelineData.pipelineCovered) : "$0";
+    const riskFlagsNum = companyStats?.riskFlagsCount ?? 0;
+    const openDealsCount = pipelineData?.totalOpenDeals ?? pipelineData?.openDealCount ?? 0;
+    const pipeCovered = pipelineData?.totalOpenValue != null ? formatCurrency(pipelineData.totalOpenValue) : (pipelineData?.pipelineCovered ? formatCurrency(pipelineData.pipelineCovered) : "$0");
     const mediaCount = mediaLibrary?.recordingCount ?? totalCallsNum;
-    const mediaBytes = mediaLibrary?.trackedStorageBytes ? formatBytes(mediaLibrary.trackedStorageBytes) : "2.66 MB";
+    const mediaBytes = mediaLibrary?.trackedStorageBytes ? formatBytes(mediaLibrary.trackedStorageBytes) : "0 B";
+    const aiPipelineHealth = companyStats?.aiSuccessRate != null ? `${companyStats.aiSuccessRate}%` : "100%";
 
     const kpis = [
-        { label: "Org Health Score", val: `${orgHealthNum}/100`, sub: orgHealthNum >= 85 ? "Excellent Health" : "Good Standing", color: C.emerald },
-        { label: "Average QA Score", val: `${avgScoreNum}/100`, sub: Number(avgScoreNum) >= 80 ? "Grade A Standard" : "Standard", color: C.blue },
-        { label: "Positive Sentiment", val: `${posPctNum}%`, sub: "Customer Ratio", color: C.cyan },
-        { label: "AI Pipeline Health", val: "99.8%", sub: "Optimal Status", color: C.accent },
-        { label: "Risk Flags", val: `${riskFlagsNum}`, sub: riskFlagsNum === 0 ? "0 At-Risk Reps" : `${riskFlagsNum} Flagged Rep`, color: riskFlagsNum > 0 ? C.amber : C.emerald },
-        { label: "Active Members", val: `${activeSeatsNum}`, sub: "Active Reps", color: C.rose },
+        { label: "Org Health Score", val: orgHealthNum !== "—" ? `${orgHealthNum}/100` : "—", sub: orgHealthNum !== "—" ? (orgHealthNum >= 85 ? "Excellent Health" : "Standard Standing") : "Uncalibrated", color: C.emerald },
+        { label: "Average QA Score", val: avgScoreNum !== "—" ? `${avgScoreNum}/100` : "—", sub: avgScoreNum !== "—" ? (Number(avgScoreNum) >= 80 ? "Grade A Standard" : "Standard") : "No Scored Calls", color: C.blue },
+        { label: "Positive Sentiment", val: posPctNum !== "—" ? `${posPctNum}%` : "—", sub: "Customer Reception", color: C.cyan },
+        { label: "AI Pipeline Health", val: aiPipelineHealth, sub: "Scored Without Error", color: C.accent },
+        { label: "Risk Flags", val: `${riskFlagsNum}`, sub: riskFlagsNum === 0 ? "0 Risk Flags" : `${riskFlagsNum} ${riskFlagsNum === 1 ? "Risk Flag" : "Risk Flags"}`, color: riskFlagsNum > 0 ? C.amber : C.emerald },
+        { label: "Active Members", val: `${activeSeatsNum}`, sub: `${activeSeatsNum} ${activeSeatsNum === 1 ? "Active Rep" : "Active Reps"}`, color: C.rose },
         { label: "Seat Utilization", val: `${seatPctNum}%`, sub: `${activeSeatsNum}/${seatLimitNum} Seats`, color: C.accent },
         { label: "Media Library", val: `${mediaCount}`, sub: `${mediaBytes} Tracked`, color: C.emerald },
-        { label: "Pipeline Covered", val: pipeCovered, sub: `${pipelineData?.openDealCount ?? 1} Open Deal`, color: C.blue },
+        { label: "Pipeline Covered", val: pipeCovered, sub: `${openDealsCount} ${openDealsCount === 1 ? "Open Deal" : "Open Deals"}`, color: C.blue },
     ];
 
     const cardW = (CONTENT - 8) / 3;
@@ -272,90 +285,272 @@ export function generateExecutiveReport({
     addY(Math.ceil(kpis.length / 3) * (cardH + 3.5) + 6);
 
     // ─── 3. EXECUTIVE INTELLIGENCE (AI SYNTHESIS & RECOMMENDATION) ───────────
-    checkPage(45);
-    sectionHeading("Executive Intelligence & Board Synthesis", C.accent, "AI Insights & Recommendations");
+    if (reportOptions?.includeAiBriefing !== false) {
+        checkPage(45);
+        sectionHeading("Executive Intelligence & Board Synthesis", C.accent, "AI Insights & Recommendations");
 
-    // Briefing Summary Box
-    const summaryText = briefingData?.summary ||
-        `Sales quality remained stable over ${rangeTitle.toLowerCase()} with an average QA score of ${avgScoreNum} across ${totalCallsNum} analyzed conversations. Customer sentiment remained positive at ${posPctNum}% while objection handling and pricing clarity continue to be the primary coaching focus. No high-risk representatives were detected. Overall organizational performance remains healthy.`;
-
-    const summaryLines = doc.splitTextToSize(summaryText, CONTENT - 8);
-    const summaryBoxH = Math.max(16, summaryLines.length * 4.2 + 8);
-
-    strokeRect(doc, MARGIN, y(), CONTENT, summaryBoxH, 3, C.borderLight, C.card);
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8);
-    doc.setTextColor(...C.slate200);
-    doc.text(summaryLines, MARGIN + 4, y() + 6);
-    addY(summaryBoxH + 4);
-
-    // Key Findings (3 Columns)
-    const findingsList = briefingData?.findings && briefingData.findings.length > 0 ? briefingData.findings : [
-        { status: "POSITIVE", title: "QA Score Stability", detail: "Call quality remained strong across analyzed customer conversations.", metric: `QA ${avgScoreNum}` },
-        { status: "WARNING", title: "Pricing Objection Concentration", detail: "Pricing and budget objections appeared in mid-market & enterprise customer calls.", metric: "Coaching Focus" },
-        { status: "POSITIVE", title: "Representative Coaching Backlog", detail: "Zero representatives currently fall below the critical threshold.", metric: "0 At-Risk Reps" }
-    ];
-
-    const fCardW = (CONTENT - 6) / 3;
-    const fCardH = 22;
-    for (let fi = 0; fi < Math.min(3, findingsList.length); fi++) {
-        const f = findingsList[fi];
-        const fx = MARGIN + fi * (fCardW + 3);
-        const fy = y();
-        const fColor = f.status === "WARNING" ? C.amber : f.status === "CRITICAL" ? C.red : C.emerald;
-
-        strokeRect(doc, fx, fy, fCardW, fCardH, 2.5, C.border, C.cardAlt);
-        filledRect(doc, fx + 2.5, fy + 3, 1.5, fCardH - 6, 1, fColor);
-
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(7.5);
-        doc.setTextColor(...C.white);
-        doc.text(cleanText(f.title), fx + 6, fy + 6.5);
-
-        if (f.metric) {
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(6.5);
-            doc.setTextColor(...fColor);
-            doc.text(cleanText(f.metric), fx + fCardW - 4, fy + 6.5, { align: "right" });
+        // Briefing Summary Box
+        let summaryText = briefingData?.summary;
+        if (!summaryText) {
+            if (totalCallsNum === 0) {
+                summaryText = `No customer conversations were recorded during ${rangeTitle.toLowerCase()}. Quality scoring pipelines and speech analytics remain fully operational.`;
+            } else if (totalCallsNum < 3) {
+                summaryText = `A limited sample of ${totalCallsNum} ${totalCallsNum === 1 ? "conversation" : "conversations"} was recorded during ${rangeTitle.toLowerCase()} with an average QA score of ${avgScoreNum}/100. Due to low conversation volume, long-term statistical quality trends cannot yet be established. Customer sentiment reflects ${posPctNum}% positive reception.`;
+            } else {
+                summaryText = `Sales quality across ${totalCallsNum} analyzed customer conversations during ${rangeTitle.toLowerCase()} averaged ${avgScoreNum}/100. Customer sentiment remained ${posPctNum}% positive. Overall organizational performance remains healthy.`;
+            }
         }
 
+        const summaryLines = doc.splitTextToSize(summaryText, CONTENT - 8);
+        const summaryBoxH = Math.max(16, summaryLines.length * 4.2 + 8);
+
+        strokeRect(doc, MARGIN, y(), CONTENT, summaryBoxH, 3, C.borderLight, C.card);
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(8);
+        doc.setTextColor(...C.slate200);
+        doc.text(summaryLines, MARGIN + 4, y() + 6);
+        addY(summaryBoxH + 4);
+
+        // Key Findings (3 Columns)
+        let findingsList = briefingData?.findings && briefingData.findings.length > 0 ? briefingData.findings : [];
+        if (findingsList.length === 0) {
+            if (totalCallsNum === 0) {
+                findingsList = [
+                    { status: "POSITIVE", title: "Scoring Engine Active", detail: "Quality scoring engine and call ingestion pipelines are operational.", metric: "Operational" },
+                    { status: "NEUTRAL", title: "Telemetry Scope", detail: `Zero conversation records detected in the ${rangeTitle.toLowerCase()} window.`, metric: "0 Calls" },
+                ];
+            } else if (totalCallsNum < 3) {
+                findingsList = [
+                    { status: "NEUTRAL", title: "Sample Size Horizon", detail: `Early telemetry based on ${totalCallsNum} ${totalCallsNum === 1 ? "call" : "calls"}; additional volume required for statistical stability.`, metric: `${totalCallsNum} Analyzed` },
+                    { status: "POSITIVE", title: "QA Performance", detail: `Call quality scored at ${avgScoreNum}/100 across evaluated conversations.`, metric: `QA ${avgScoreNum}` },
+                    { status: "POSITIVE", title: "Customer Sentiment", detail: `Customer sentiment registered at ${posPctNum}% positive reception.`, metric: `${posPctNum}% Pos` },
+                ];
+            } else {
+                findingsList = [
+                    { status: "POSITIVE", title: "QA Score Horizon", detail: `Call quality evaluated across ${totalCallsNum} analyzed customer conversations.`, metric: `QA ${avgScoreNum}` },
+                    { status: "POSITIVE", title: "Customer Reception", detail: `Customer sentiment registered at ${posPctNum}% positive reception.`, metric: `${posPctNum}% Pos` },
+                    { status: "POSITIVE", title: "Scoring Health", detail: "Scoring pipelines processed calls without execution errors.", metric: aiPipelineHealth },
+                ];
+            }
+        }
+
+        const fCardW = (CONTENT - 6) / Math.min(3, findingsList.length);
+        const fCardH = 22;
+        for (let fi = 0; fi < Math.min(3, findingsList.length); fi++) {
+            const f = findingsList[fi];
+            const fx = MARGIN + fi * (fCardW + 3);
+            const fy = y();
+            const fColor = f.status === "WARNING" ? C.amber : f.status === "CRITICAL" ? C.red : C.emerald;
+
+            strokeRect(doc, fx, fy, fCardW, fCardH, 2.5, C.border, C.cardAlt);
+            filledRect(doc, fx + 2.5, fy + 3, 1.5, fCardH - 6, 1, fColor);
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7.5);
+            doc.setTextColor(...C.white);
+            doc.text(cleanText(f.title), fx + 6, fy + 6.5);
+
+            if (f.metric) {
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(6.5);
+                doc.setTextColor(...fColor);
+                doc.text(cleanText(f.metric), fx + fCardW - 4, fy + 6.5, { align: "right" });
+            }
+
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(6.8);
+            doc.setTextColor(...C.muted);
+            const fDetailLines = doc.splitTextToSize(cleanText(f.detail), fCardW - 9);
+            doc.text(fDetailLines.slice(0, 3), fx + 6, fy + 11.5);
+        }
+        addY(fCardH + 4);
+
+        // Leadership Recommendation Card
+        const isAiRecommendation = Boolean(briefingData?.recommendation?.title);
+        const recTitle = briefingData?.recommendation?.title || (
+            totalCallsNum === 0
+                ? "Upload representative call recordings to activate conversational and QA telemetry"
+                : totalCallsNum < 3
+                ? "Expand call recording ingestion across active sales representatives to establish statistical baseline"
+                : "Establish weekly pipeline inspection and qualification reviews for active opportunities"
+        );
+        const outcomes = briefingData?.recommendation?.expectedOutcomes || (
+            totalCallsNum === 0
+                ? ["Establish representative quality baseline", "Surface initial customer objection signals"]
+                : totalCallsNum < 3
+                ? ["Reach statistical significance for QA scoring", "Enable closed-loop coaching impact measurement"]
+                : ["Observed reduction in deal stagnation", "Higher objection resolution velocity in sales conversations"]
+        );
+
+        const recH = 24;
+        strokeRect(doc, MARGIN, y(), CONTENT, recH, 3, C.borderLight, C.card);
+        filledRect(doc, MARGIN + 3, y() + 3, 2, recH - 6, 1, isAiRecommendation ? C.accent : C.blue);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7);
+        doc.setTextColor(...(isAiRecommendation ? C.accent : C.blue));
+        doc.text(isAiRecommendation ? "STRATEGIC LEADERSHIP RECOMMENDATION (AI SYNTHESIS)" : "STRATEGIC LEADERSHIP ACTION (RULE-BASED HEURISTIC)", MARGIN + 7, y() + 6.5);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(...C.white);
+        doc.text(cleanText(recTitle), MARGIN + 7, y() + 11.5);
+
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(6.8);
-        doc.setTextColor(...C.muted);
-        const fDetailLines = doc.splitTextToSize(cleanText(f.detail), fCardW - 9);
-        doc.text(fDetailLines.slice(0, 3), fx + 6, fy + 11.5);
+        doc.setFontSize(7);
+        doc.setTextColor(...C.slate300);
+        const outcomeStr = outcomes.map(o => `• ${cleanText(o)}`).join("   ");
+        doc.text(doc.splitTextToSize(`Expected Outcomes: ${outcomeStr}`, CONTENT - 14).slice(0, 2), MARGIN + 7, y() + 17);
+
+        addY(recH + 8);
     }
-    addY(fCardH + 4);
 
-    // Leadership Recommendation Card
-    const recTitle = briefingData?.recommendation?.title || "Run a focused pricing-objection workshop before next week's outbound campaign";
-    const outcomes = briefingData?.recommendation?.expectedOutcomes || [
-        "Higher enterprise deal conversion rate",
-        "Better objection handling during initial contract reviews",
-        "Reduced discounting pressure in competitive opportunities"
-    ];
+    // ─── 3B. COMMERCIAL PIPELINE & STAGE HEALTH (REV-02 & EBR) ───────────────
+    if (reportOptions?.includePipeline !== false) {
+        checkPage(45);
+        sectionHeading("Commercial Pipeline & Stage Health", C.blue, `Pipeline Progression · ${rangeTitle}`);
 
-    const recH = 24;
-    strokeRect(doc, MARGIN, y(), CONTENT, recH, 3, C.borderLight, C.card);
-    filledRect(doc, MARGIN + 3, y() + 3, 2, recH - 6, 1, C.accent);
+        const openDeals = pipelineData?.totalOpenDeals ?? pipelineData?.openDealCount ?? 0;
+        const totalOpenVal = pipelineData?.totalOpenValue ?? pipelineData?.pipelineCovered ?? 0;
+        const weightedVal = pipelineData?.healthWeightedPipeline ?? totalOpenVal;
+        const atRiskDeals = pipelineData?.atRiskDeals || [];
+        const materialRiskDeals = atRiskDeals.filter(d => d.riskLevel === "CRITICAL" || d.riskLevel === "HIGH");
+        const stalledDeals = atRiskDeals.filter(d => d.riskLevel === "STALLED");
+        const materialRiskVal = pipelineData?.atRiskPipelineValue != null ? pipelineData.atRiskPipelineValue : materialRiskDeals.reduce((sum, d) => sum + (Number(d.dealValue) || 0), 0);
+        const stalledVal = stalledDeals.reduce((sum, d) => sum + (Number(d.dealValue) || 0), 0);
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
-    doc.setTextColor(...C.accent);
-    doc.text("STRATEGIC LEADERSHIP RECOMMENDATION", MARGIN + 7, y() + 6.5);
+        // 4 Financial Summary KPI Mini-Cards
+        const pipeKpis = [
+            { label: "OPEN PIPELINE", val: formatCurrency(totalOpenVal), sub: `${openDeals} Active ${openDeals === 1 ? "Deal" : "Deals"}`, color: C.blue },
+            { label: "HEALTH-WEIGHTED", val: formatCurrency(weightedVal), sub: "Risk-Adjusted Value", color: C.accent },
+            { label: "MATERIAL RISK", val: formatCurrency(materialRiskVal), sub: materialRiskDeals.length > 0 ? `${materialRiskDeals.length} Critical/High` : "0 Friction Risk", color: materialRiskDeals.length > 0 ? C.red : C.emerald },
+            { label: "STALLED DEALS", val: formatCurrency(stalledVal), sub: `${stalledDeals.length} Inactive >14d`, color: stalledDeals.length > 0 ? C.amber : C.emerald },
+        ];
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
-    doc.setTextColor(...C.white);
-    doc.text(cleanText(recTitle), MARGIN + 7, y() + 11.5);
+        const pCardW = (CONTENT - 6) / 4;
+        const pCardH = 15;
+        for (let pi = 0; pi < pipeKpis.length; pi++) {
+            const pk = pipeKpis[pi];
+            const px = MARGIN + pi * (pCardW + 2);
+            const py = y();
+            strokeRect(doc, px, py, pCardW, pCardH, 2, C.border, C.cardAlt);
+            filledRect(doc, px + 2, py + 2, 1.2, pCardH - 4, 0.6, pk.color);
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.setTextColor(...C.slate300);
-    const outcomeStr = outcomes.map(o => `• ${cleanText(o)}`).join("   ");
-    doc.text(doc.splitTextToSize(`Expected Outcomes: ${outcomeStr}`, CONTENT - 14).slice(0, 2), MARGIN + 7, y() + 17);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6);
+            doc.setTextColor(...C.dim);
+            doc.text(pk.label, px + 5, py + 4.5);
 
-    addY(recH + 8);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8.5);
+            doc.setTextColor(...C.white);
+            doc.text(pk.val, px + 5, py + 9.5);
+
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(6);
+            doc.setTextColor(...pk.color);
+            doc.text(pk.sub, px + 5, py + 13);
+        }
+        addY(pCardH + 4);
+
+        // Stage Breakdown Progression
+        const stages = pipelineData?.stageBreakdown && pipelineData.stageBreakdown.length > 0
+            ? pipelineData.stageBreakdown
+            : [
+                { stageLabel: "Discovery", dealCount: 0, totalValue: 0 },
+                { stageLabel: "Demo", dealCount: 0, totalValue: 0 },
+                { stageLabel: "Proposal", dealCount: 0, totalValue: 0 },
+                { stageLabel: "Negotiation", dealCount: 0, totalValue: 0 },
+            ];
+
+        const sCardW = (CONTENT - 6) / Math.max(1, stages.length);
+        const sCardH = 13;
+        for (let si = 0; si < stages.length; si++) {
+            const st = stages[si];
+            const sx = MARGIN + si * (sCardW + 2);
+            const sy = y();
+            const sColors = [C.accent, C.blue, C.emerald, C.amber];
+            const sColor = sColors[si % sColors.length];
+
+            strokeRect(doc, sx, sy, sCardW, sCardH, 2, C.border, C.cardAlt);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.5);
+            doc.setTextColor(...C.slate200);
+            doc.text(cleanText(st.stageLabel || st.stage || `Stage ${si + 1}`), sx + 4, sy + 4.5);
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6);
+            doc.setTextColor(...sColor);
+            doc.text(`${st.dealCount || 0} ${st.dealCount === 1 ? "deal" : "deals"}`, sx + sCardW - 4, sy + 4.5, { align: "right" });
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8);
+            doc.setTextColor(...sColor);
+            doc.text(formatCurrency(st.totalValue), sx + 4, sy + 10);
+        }
+        addY(sCardH + 5);
+
+        // Flagged Opportunities Table (up to 6 deals)
+        if (atRiskDeals.length > 0) {
+            checkPage(30);
+            const dthH = 5.5;
+            filledRect(doc, MARGIN, y(), CONTENT, dthH, 1.2, C.card);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.5);
+            doc.setTextColor(...C.muted);
+            doc.text("FLAGGED OPPORTUNITY", MARGIN + 4, y() + 3.8);
+            doc.text("STAGE", MARGIN + 65, y() + 3.8);
+            doc.text("TRIGGER / RISK CLASSIFICATION", MARGIN + 100, y() + 3.8);
+            doc.text("EXPOSURE", PW - MARGIN - 4, y() + 3.8, { align: "right" });
+            addY(dthH + 1.2);
+
+            atRiskDeals.slice(0, 6).forEach((deal, dIdx) => {
+                checkPage(6);
+                const rowH = 5.2;
+                if (dIdx % 2 === 1) {
+                    filledRect(doc, MARGIN, y(), CONTENT, rowH, 1, C.cardAlt);
+                }
+                const isCrit = deal.riskLevel === "CRITICAL";
+                const isStall = deal.riskLevel === "STALLED";
+                const dColor = isCrit ? C.red : isStall ? C.amber : C.blue;
+
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(6.8);
+                doc.setTextColor(...C.white);
+                const dName = cleanText(deal.dealName || `Deal #${deal.dealId}`).slice(0, 32);
+                doc.text(dName, MARGIN + 4, y() + 3.6);
+
+                doc.setTextColor(...C.slate300);
+                doc.text(cleanText(deal.stageLabel || deal.stage || "Active").slice(0, 18), MARGIN + 65, y() + 3.6);
+
+                doc.setTextColor(...dColor);
+                const triggerText = cleanText(isStall ? "Inactive >14d" : (deal.mainRiskReason || deal.riskLevel || "Risk Alert")).slice(0, 42);
+                doc.text(triggerText, MARGIN + 100, y() + 3.6);
+
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(...(isCrit ? C.red : C.white));
+                doc.text(formatCurrency(deal.dealValue), PW - MARGIN - 4, y() + 3.6, { align: "right" });
+                addY(rowH);
+            });
+            addY(4);
+        }
+    }
+
+    // Notice if all optional modules were deselected
+    const anyModuleSelected = reportOptions?.includeAiBriefing !== false ||
+        reportOptions?.includePipeline !== false ||
+        reportOptions?.includeReps !== false ||
+        reportOptions?.includeCalls !== false;
+
+    if (!anyModuleSelected) {
+        strokeRect(doc, MARGIN, y(), CONTENT, 16, 2.5, C.border, C.cardAlt);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...C.dim);
+        doc.text("All optional analytical sections were excluded via custom module toggles.", MARGIN + 6, y() + 7);
+        doc.text("Re-enable modules in the report view to compile detailed section breakdowns.", MARGIN + 6, y() + 12);
+        addY(22);
+    }
 
     // ─── 4. REVENUE & QUALITY INTELLIGENCE (DAILY METRICS TABLE) ─────────────
     checkPage(40);
@@ -439,112 +634,116 @@ export function generateExecutiveReport({
     addY(4);
 
     // ─── 6. EXECUTIVE TEAM INSIGHTS ──────────────────────────────────────────
-    checkPage(40);
-    sectionHeading("Executive Team Insights", C.emerald, `Representative Quality Matrix · ${rangeTitle}`);
+    if (reportOptions?.includeReps !== false) {
+        checkPage(40);
+        sectionHeading("Executive Team Insights", C.emerald, `Representative Quality Matrix · ${rangeTitle}`);
 
-    const ti = companyStats?.teamInsights;
-    const topPerformer = ti?.topPerformer || companyStats?.topPerformers?.[0] || null;
-    const needsCoach = ti?.needsCoaching || companyStats?.needsCoaching?.[0] || null;
-    const mostImproved = ti?.mostImproved || null;
-    const highVolume = ti?.highestVolume || null;
-    const bestQA = ti?.bestQA || null;
-    const bestSentiment = ti?.highestSentiment || null;
+        const ti = companyStats?.teamInsights;
+        const topPerformer = ti?.topPerformer || companyStats?.topPerformers?.[0] || null;
+        const needsCoach = ti?.needsCoaching || companyStats?.needsCoaching?.[0] || null;
+        const mostImproved = ti?.mostImproved || null;
+        const highVolume = ti?.highestVolume || null;
+        const bestQA = ti?.bestQA || null;
+        const bestSentiment = ti?.highestSentiment || null;
 
-    const insightItems = [
-        { label: "TOP PERFORMER", name: topPerformer?.employeeName || "Suraj (Admin)", score: topPerformer ? `${topPerformer.avgScore?.toFixed(1)} QA Avg` : "89.6 QA Avg", color: C.amber },
-        { label: "NEEDS COACHING", name: needsCoach?.employeeName || "Suraj (User 2)", score: needsCoach?.primaryWeakness || "Objection Handling", color: C.rose },
-        { label: "MOST IMPROVED", name: mostImproved?.employeeName || "Suraj (User)", score: mostImproved?.deltaPercent || "+0.0% Gain", color: C.emerald },
-        { label: "HIGHEST VOLUME", name: highVolume?.employeeName || "Suraj (Admin)", score: highVolume ? `${highVolume.callCount} Calls` : `${totalCallsNum} Calls`, color: C.accent },
-        { label: "BEST QA SCORE", name: bestQA?.employeeName || "Suraj (User 2)", score: bestQA ? `${bestQA.score}/100 Score` : "92/100 Top", color: C.blue },
-        { label: "BEST SENTIMENT", name: bestSentiment?.employeeName || "Suraj (Admin)", score: bestSentiment ? `${Math.round(bestSentiment.positiveRatio)}% Positive` : "100% Positive", color: C.cyan },
-    ];
+        const insightItems = [
+            { label: "TOP PERFORMER", name: topPerformer?.employeeName || "No Scored Calls", score: topPerformer ? `${topPerformer.avgScore?.toFixed(1)} QA Avg` : "—", color: C.amber },
+            { label: "NEEDS COACHING", name: needsCoach?.employeeName || "Zero At-Risk Reps", score: needsCoach?.primaryWeakness || (needsCoach ? "Objection Handling" : "Meets Threshold"), color: C.rose },
+            { label: "MOST IMPROVED", name: mostImproved?.employeeName || "Baseline Period", score: mostImproved?.deltaPercent || "—", color: C.emerald },
+            { label: "HIGHEST VOLUME", name: highVolume?.employeeName || (calls.length > 0 ? "Team Aggregate" : "No Activity"), score: highVolume ? `${highVolume.callCount} Calls` : `${totalCallsNum} Calls`, color: C.accent },
+            { label: "BEST QA SCORE", name: bestQA?.employeeName || (hasAvgScore ? "Team Standard" : "Uncalibrated"), score: bestQA ? `${bestQA.score}/100 Score` : (hasAvgScore ? `${avgScoreNum}/100` : "—"), color: C.blue },
+            { label: "BEST SENTIMENT", name: bestSentiment?.employeeName || (hasPosPct ? "Customer Positive" : "Uncalibrated"), score: bestSentiment ? `${Math.round(bestSentiment.positiveRatio)}% Positive` : (hasPosPct ? `${posPctNum}% Positive` : "—"), color: C.cyan },
+        ];
 
-    const tCardW = (CONTENT - 4) / 2;
-    const tCardH = 14;
-    for (let tiIdx = 0; tiIdx < insightItems.length; tiIdx++) {
-        const item = insightItems[tiIdx];
-        const tCol = tiIdx % 2;
-        const tRow = Math.floor(tiIdx / 2);
-        const tx = MARGIN + tCol * (tCardW + 4);
-        const ty = y() + tRow * (tCardH + 3);
+        const tCardW = (CONTENT - 4) / 2;
+        const tCardH = 14;
+        for (let tiIdx = 0; tiIdx < insightItems.length; tiIdx++) {
+            const item = insightItems[tiIdx];
+            const tCol = tiIdx % 2;
+            const tRow = Math.floor(tiIdx / 2);
+            const tx = MARGIN + tCol * (tCardW + 4);
+            const ty = y() + tRow * (tCardH + 3);
 
-        strokeRect(doc, tx, ty, tCardW, tCardH, 2, C.border, C.cardAlt);
-        filledRect(doc, tx + 2, ty + 2, 1.2, tCardH - 4, 0.6, item.color);
+            strokeRect(doc, tx, ty, tCardW, tCardH, 2, C.border, C.cardAlt);
+            filledRect(doc, tx + 2, ty + 2, 1.2, tCardH - 4, 0.6, item.color);
 
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(6.5);
-        doc.setTextColor(...item.color);
-        doc.text(item.label, tx + 5.5, ty + 4.5);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.5);
+            doc.setTextColor(...item.color);
+            doc.text(item.label, tx + 5.5, ty + 4.5);
 
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(8);
-        doc.setTextColor(...C.white);
-        doc.text(cleanText(item.name), tx + 5.5, ty + 9);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8);
+            doc.setTextColor(...C.white);
+            doc.text(cleanText(item.name), tx + 5.5, ty + 9);
 
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(6.8);
-        doc.setTextColor(...C.muted);
-        doc.text(cleanText(item.score), tx + tCardW - 4, ty + 9, { align: "right" });
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(6.8);
+            doc.setTextColor(...C.muted);
+            doc.text(cleanText(item.score), tx + tCardW - 4, ty + 9, { align: "right" });
+        }
+        addY(Math.ceil(insightItems.length / 2) * (tCardH + 3) + 6);
     }
-    addY(Math.ceil(insightItems.length / 2) * (tCardH + 3) + 6);
 
     // ─── 7. RECENT COMPANY-WIDE CONVERSATIONS TABLE ──────────────────────────
-    checkPage(40);
-    sectionHeading("Recent Company Conversations", C.cyan, `Recordings Analyzed in ${rangeTitle}`);
+    if (reportOptions?.includeCalls !== false) {
+        checkPage(40);
+        sectionHeading("Recent Company Conversations", C.cyan, `Recordings Analyzed in ${rangeTitle}`);
 
-    if (calls && calls.length > 0) {
-        // Table Header
-        const rthH = 6;
-        filledRect(doc, MARGIN, y(), CONTENT, rthH, 1.5, C.card);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(7);
-        doc.setTextColor(...C.muted);
-        doc.text("RECORDING TITLE", MARGIN + 4, y() + 4.2);
-        doc.text("REPRESENTATIVE", MARGIN + 70, y() + 4.2);
-        doc.text("DATE", MARGIN + 115, y() + 4.2);
-        doc.text("QA SCORE", MARGIN + 150, y() + 4.2);
-        doc.text("OUTCOME", PW - MARGIN - 4, y() + 4.2, { align: "right" });
-        addY(rthH + 1.5);
-
-        // Render Call Rows (up to 12 calls in range)
-        calls.slice(0, 12).forEach((call, cIdx) => {
-            checkPage(6.5);
-            const rowH = 5.5;
-            if (cIdx % 2 === 1) {
-                filledRect(doc, MARGIN, y(), CONTENT, rowH, 1, C.cardAlt);
-            }
-            doc.setFont("helvetica", "normal");
+        if (calls && calls.length > 0) {
+            // Table Header
+            const rthH = 6;
+            filledRect(doc, MARGIN, y(), CONTENT, rthH, 1.5, C.card);
+            doc.setFont("helvetica", "bold");
             doc.setFontSize(7);
-            doc.setTextColor(...C.white);
+            doc.setTextColor(...C.muted);
+            doc.text("RECORDING TITLE", MARGIN + 4, y() + 4.2);
+            doc.text("REPRESENTATIVE", MARGIN + 70, y() + 4.2);
+            doc.text("DATE", MARGIN + 115, y() + 4.2);
+            doc.text("QA SCORE", MARGIN + 150, y() + 4.2);
+            doc.text("OUTCOME", PW - MARGIN - 4, y() + 4.2, { align: "right" });
+            addY(rthH + 1.5);
 
-            const titleStr = cleanText(call.fileName || "Call Recording").slice(0, 38);
-            doc.text(titleStr, MARGIN + 4, y() + 3.8);
+            // Render Call Rows (up to 12 calls in range)
+            calls.slice(0, 12).forEach((call, cIdx) => {
+                checkPage(6.5);
+                const rowH = 5.5;
+                if (cIdx % 2 === 1) {
+                    filledRect(doc, MARGIN, y(), CONTENT, rowH, 1, C.cardAlt);
+                }
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(7);
+                doc.setTextColor(...C.white);
 
-            doc.setTextColor(...C.accent);
-            doc.text(cleanText(call.uploaderName || "System User").slice(0, 22), MARGIN + 70, y() + 3.8);
+                const titleStr = cleanText(call.fileName || "Call Recording").slice(0, 38);
+                doc.text(titleStr, MARGIN + 4, y() + 3.8);
 
-            doc.setTextColor(...C.slate300);
-            const dStr = call.createdAt ? new Date(call.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
-            doc.text(dStr, MARGIN + 115, y() + 3.8);
+                doc.setTextColor(...C.accent);
+                doc.text(cleanText(call.uploaderName || "System User").slice(0, 22), MARGIN + 70, y() + 3.8);
 
-            const qScore = call.overallScore != null ? `${call.overallScore}/100` : "—";
-            const qColor = call.overallScore >= 80 ? C.emerald : call.overallScore >= 50 ? C.amber : C.red;
-            doc.setTextColor(...qColor);
-            doc.text(qScore, MARGIN + 150, y() + 3.8);
+                doc.setTextColor(...C.slate300);
+                const dStr = call.createdAt ? new Date(call.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
+                doc.text(dStr, MARGIN + 115, y() + 3.8);
 
-            doc.setTextColor(...C.slate200);
-            const outcomeStr = cleanText(call.outcomeStatus || call.outcome || "Pending");
-            doc.text(outcomeStr, PW - MARGIN - 4, y() + 3.8, { align: "right" });
+                const qScore = call.overallScore != null ? `${call.overallScore}/100` : "—";
+                const qColor = call.overallScore >= 80 ? C.emerald : call.overallScore >= 50 ? C.amber : C.red;
+                doc.setTextColor(...qColor);
+                doc.text(qScore, MARGIN + 150, y() + 3.8);
 
-            addY(rowH);
-        });
-    } else {
-        strokeRect(doc, MARGIN, y(), CONTENT, 12, 2, C.border, C.cardAlt);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(7.5);
-        doc.setTextColor(...C.dim);
-        doc.text(`No call recordings found for ${rangeTitle.toLowerCase()}.`, MARGIN + 6, y() + 7);
-        addY(14);
+                doc.setTextColor(...C.slate200);
+                const outcomeStr = cleanText(call.outcomeStatus || call.outcome || "Pending");
+                doc.text(outcomeStr, PW - MARGIN - 4, y() + 3.8, { align: "right" });
+
+                addY(rowH);
+            });
+        } else {
+            strokeRect(doc, MARGIN, y(), CONTENT, 12, 2, C.border, C.cardAlt);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(...C.dim);
+            doc.text(`No call recordings found for ${rangeTitle.toLowerCase()}.`, MARGIN + 6, y() + 7);
+            addY(14);
+        }
     }
 
     // ─── FINAL PASS: NUMBER ALL PAGES ────────────────────────────────────────
@@ -557,7 +756,8 @@ export function generateExecutiveReport({
 
     // Download PDF
     const cleanSlug = companyName.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const cleanCode = (reportCode || "EBR-01").replace(/[^a-zA-Z0-9]/g, "");
     const dateStamp = new Date().toISOString().slice(0, 10);
-    const fileName = `ConvexaAI_Executive_Report_${cleanSlug}_${dateRange}_${dateStamp}.pdf`;
+    const fileName = `ConvexaAI_${cleanCode}_${cleanSlug}_${dateRange}_${dateStamp}.pdf`;
     doc.save(fileName);
 }

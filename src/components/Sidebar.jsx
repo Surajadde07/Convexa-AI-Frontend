@@ -352,61 +352,39 @@ export function Sidebar({ collapsed, setCollapsed, T, user, handleLogout, curren
 
             <div className="flex-shrink-0 p-3 space-y-3" style={{ borderTop: `1px solid ${T.divider}` }}>
                 {!collapsed ? (
-                    <div className="rounded-2xl p-4 relative overflow-hidden"
-                        style={{ background: "linear-gradient(135deg, rgba(124,58,237,0.16), rgba(37,99,235,0.1))", border: "1px solid rgba(139,92,246,0.28)" }}>
-                        <Sparkles size={14} className="text-violet-300 mb-2" />
-                        <p className="text-xs font-bold" style={{ color: T.text }}>Upgrade to Pro</p>
-                        <p className="text-[10px] mt-1 leading-relaxed" style={{ color: T.textMuted }}>Unlock advanced AI insights, custom scorecards and more.</p>
-                        <button className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs font-bold py-2 rounded-lg text-white transition-transform active:scale-95"
-                            style={{ background: "linear-gradient(135deg, #7c3aed, #2563eb)" }}>
-                            Upgrade Now <ArrowRight size={11} />
-                        </button>
-                        <div className="mt-3.5 space-y-1.5 pt-2" style={{ borderTop: `1px solid ${T.panelBorder}` }}>
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-bold text-violet-300">
-                                    {user?.subscriptionStatus === "TRIALING" ? "Business Trial" : `${user?.subscriptionPlan || "Free"} Plan`}
-                                </span>
-                                <span className="text-[9px] font-semibold text-slate-400">
-                                    {user?.currentSeatCount ?? 1} / {user?.seatLimit ?? 25} seats
+                    <div className="rounded-xl p-3 relative overflow-hidden"
+                        style={{ background: T.panelHover || "rgba(255,255,255,0.03)", border: `1px solid ${T.panelBorder}` }}>
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                                <Sparkles size={12} className="text-violet-400" />
+                                <span className="text-[11px] font-bold" style={{ color: T.text }}>
+                                    {user?.subscriptionStatus === "TRIALING" ? "Business Trial" : `${user?.subscriptionPlan || "Enterprise"} Plan`}
                                 </span>
                             </div>
-                            {user?.subscriptionStatus === "TRIALING" && trialInfo.formattedDate && (
-                                <p className="text-[9px] leading-tight" style={{ color: T.textMuted }}>
-                                    Trial until {trialInfo.formattedDate} ({trialInfo.daysLeft} days left)
-                                </p>
-                            )}
-                            <p className="text-[9px] leading-none" style={{ color: T.textFaint }}>
-                                {totalCalls} call{totalCalls !== 1 ? "s" : ""} analysed
+                            <span className="text-[9px] font-mono font-medium text-slate-400">
+                                {user?.currentSeatCount ?? 1}/{user?.seatLimit ?? 25} seats
+                            </span>
+                        </div>
+                        {user?.subscriptionStatus === "TRIALING" && trialInfo.formattedDate && (
+                            <p className="text-[10px] mt-1 leading-tight text-slate-400">
+                                Trial ends {trialInfo.formattedDate} · {trialInfo.daysLeft}d left
                             </p>
+                        )}
+                        <div className="mt-2.5 pt-2 flex items-center justify-between border-t" style={{ borderColor: T.divider }}>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                                {totalCalls} call{totalCalls !== 1 ? "s" : ""} analysed
+                            </span>
+                            <button className="text-[10px] font-bold text-violet-400 hover:text-violet-300 transition-colors flex items-center gap-1 cursor-pointer">
+                                Manage Plan <ArrowRight size={10} />
+                            </button>
                         </div>
                     </div>
                 ) : (
-                    <button className="w-full flex items-center justify-center py-2.5 rounded-xl" title="Upgrade to Pro"
-                        style={{ background: "linear-gradient(135deg, #7c3aed, #2563eb)" }}>
-                        <Sparkles size={15} className="text-white" />
+                    <button className="w-full flex items-center justify-center py-2 rounded-lg border text-slate-400 hover:text-white transition-colors"
+                        style={{ background: T.inputBg, borderColor: T.panelBorder }} title="Subscription">
+                        <Sparkles size={13} />
                     </button>
                 )}
-
-                <div className={`flex items-center gap-2.5 rounded-xl p-2 ${collapsed ? "justify-center" : ""}`}>
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                        style={{ background: "linear-gradient(135deg, #7c3aed, #2563eb)" }}>
-                        {user?.name?.[0]?.toUpperCase() ?? "U"}
-                    </div>
-                    {!collapsed && (
-                        <>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold truncate" style={{ color: T.text }}>{user?.name ?? "User"}</p>
-                                <p className="text-[10px] truncate" style={{ color: T.textFaint }}>{user?.role ? user.role.charAt(0) + user.role.slice(1).toLowerCase() : "User"}</p>
-                            </div>
-                            <button onClick={handleLogout} title="Sign out" className="p-1.5 rounded-lg transition-colors flex-shrink-0"
-                                style={{ color: T.textFaint }}
-                                onMouseEnter={e => { e.currentTarget.style.color = "#f87171"; e.currentTarget.style.background = "rgba(239,68,68,0.1)"; }}
-                                onMouseLeave={e => { e.currentTarget.style.color = T.textFaint; e.currentTarget.style.background = "transparent"; }}>
-                                <LogOut size={13} />
-                            </button>
-                        </>
-                    )}
-                </div>
 
                 <button onClick={() => setCollapsed(c => !c)}
                     className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition-colors"

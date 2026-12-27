@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import api, { getUser, isAuthenticated, setActiveWorkspaceId } from "../services/api";
+import api, { clearSession, getUser, isAuthenticated, setActiveWorkspaceId } from "../services/api";
 
 const WorkspaceContext = createContext();
 
@@ -158,6 +158,15 @@ export function WorkspaceProvider({ children }) {
         }
       } catch (err) {
         console.error("Error during workspace synchronization:", err);
+        const status = err.response?.status;
+        if (status === 401 || status === 403) {
+          clearSession();
+          setWorkspaces([]);
+          setCurrentWorkspace(null);
+          setInitialized(true);
+          navigate("/login", { replace: true });
+          return;
+        }
         setError(err);
         setInitialized(true);
       } finally {
